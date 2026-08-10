@@ -1,7 +1,7 @@
 /**
  * api.ts - Shared TypeScript types for server API responses and connections.
  *
- * Defines the contract between the Myrlin mobile app and Myrlin server.
+ * Defines the contract between the PocketClaude mobile app and PocketClaude server.
  * All API response shapes, server connection metadata, and error types
  * used across the services and stores layers.
  */
@@ -88,7 +88,7 @@ export interface AuthCheckResponse {
 // ─── Sessions ─────────────────────────────────────────────
 
 /**
- * Represents a Claude Code session managed by the Myrlin server.
+ * Represents a Claude Code session managed by the PocketClaude server.
  * Contains process state, metadata, and activity logs.
  */
 export interface Session {

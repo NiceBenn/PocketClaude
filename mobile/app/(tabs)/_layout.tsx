@@ -33,7 +33,7 @@ const TAB_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 /**
  * TabLayout - Renders the bottom tab navigator with 5 themed tabs.
  *
- * Uses the MyrlinTheme from context for all colors: tab bar background,
+ * Uses the PocketClaudeTheme from context for all colors: tab bar background,
  * active/inactive tints, header background, and header title style.
  */
 export default function TabLayout() {

@@ -4,10 +4,10 @@
  * DO NOT EDIT MANUALLY. Regenerate with: node scripts/extract-themes.js
  * Source: src/web/public/styles.css
  *
- * Generated: 2026-03-28T23:38:36.909Z
+ * Generated: 2026-08-09T23:26:21.250Z
  */
 
-import type { MyrlinTheme, ThemeId } from './types';
+import type { PocketClaudeTheme, ThemeId } from './types';
 
 /**
  * Shared design tokens used by all themes.
@@ -79,7 +79,7 @@ const sharedTokens = {
   },
 } as const;
 
-export const mocha: MyrlinTheme = {
+export const mocha: PocketClaudeTheme = {
   id: 'mocha',
   name: 'Mocha',
   isDark: true,
@@ -127,7 +127,7 @@ export const mocha: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const latte: MyrlinTheme = {
+export const latte: PocketClaudeTheme = {
   id: 'latte',
   name: 'Latte',
   isDark: false,
@@ -175,7 +175,7 @@ export const latte: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const frappe: MyrlinTheme = {
+export const frappe: PocketClaudeTheme = {
   id: 'frappe',
   name: 'Frappe',
   isDark: true,
@@ -223,7 +223,7 @@ export const frappe: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const macchiato: MyrlinTheme = {
+export const macchiato: PocketClaudeTheme = {
   id: 'macchiato',
   name: 'Macchiato',
   isDark: true,
@@ -271,7 +271,7 @@ export const macchiato: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const cherry: MyrlinTheme = {
+export const cherry: PocketClaudeTheme = {
   id: 'cherry',
   name: 'Cherry',
   isDark: true,
@@ -319,7 +319,7 @@ export const cherry: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const ocean: MyrlinTheme = {
+export const ocean: PocketClaudeTheme = {
   id: 'ocean',
   name: 'Ocean',
   isDark: true,
@@ -367,7 +367,7 @@ export const ocean: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const amber: MyrlinTheme = {
+export const amber: PocketClaudeTheme = {
   id: 'amber',
   name: 'Amber',
   isDark: true,
@@ -415,7 +415,7 @@ export const amber: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const mint: MyrlinTheme = {
+export const mint: PocketClaudeTheme = {
   id: 'mint',
   name: 'Mint',
   isDark: true,
@@ -463,7 +463,7 @@ export const mint: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const nord: MyrlinTheme = {
+export const nord: PocketClaudeTheme = {
   id: 'nord',
   name: 'Nord',
   isDark: true,
@@ -511,7 +511,7 @@ export const nord: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const dracula: MyrlinTheme = {
+export const dracula: PocketClaudeTheme = {
   id: 'dracula',
   name: 'Dracula',
   isDark: true,
@@ -559,7 +559,7 @@ export const dracula: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const tokyoNight: MyrlinTheme = {
+export const tokyoNight: PocketClaudeTheme = {
   id: 'tokyoNight',
   name: 'Tokyo Night',
   isDark: true,
@@ -607,7 +607,7 @@ export const tokyoNight: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const rosePineDawn: MyrlinTheme = {
+export const rosePineDawn: PocketClaudeTheme = {
   id: 'rosePineDawn',
   name: 'Rose Pine Dawn',
   isDark: false,
@@ -655,7 +655,7 @@ export const rosePineDawn: MyrlinTheme = {
   ...sharedTokens,
 };
 
-export const gruvboxLight: MyrlinTheme = {
+export const gruvboxLight: PocketClaudeTheme = {
   id: 'gruvboxLight',
   name: 'Gruvbox Light',
   isDark: false,
@@ -707,7 +707,7 @@ export const gruvboxLight: MyrlinTheme = {
  * Record of all available themes, keyed by ThemeId.
  * Used by the theme store for lookup.
  */
-export const themes: Record<ThemeId, MyrlinTheme> = {
+export const themes: Record<ThemeId, PocketClaudeTheme> = {
   mocha,
   latte,
   frappe,

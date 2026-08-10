@@ -19,7 +19,7 @@ import {
 import { useTheme } from '@/hooks/useTheme';
 import { fonts } from '@/theme/fonts';
 import { hapticImpact } from '@/utils/haptics';
-import type { MyrlinTheme } from '@/theme/types';
+import type { PocketClaudeTheme } from '@/theme/types';
 
 /** Button visual variants */
 export type ButtonVariant = 'primary' | 'ghost' | 'danger';
@@ -53,7 +53,7 @@ export interface ButtonProps {
  */
 function getBackgroundColor(
   variant: ButtonVariant,
-  colors: MyrlinTheme['colors']
+  colors: PocketClaudeTheme['colors']
 ): string {
   switch (variant) {
     case 'primary':
@@ -74,7 +74,7 @@ function getBackgroundColor(
  */
 function getTextColor(
   variant: ButtonVariant,
-  colors: MyrlinTheme['colors']
+  colors: PocketClaudeTheme['colors']
 ): string {
   switch (variant) {
     case 'primary':

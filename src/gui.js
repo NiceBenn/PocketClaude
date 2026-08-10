@@ -1,6 +1,11 @@
 #!/usr/bin/env node
+/*
+ * File  : gui.js
+ * v1.0  2026-08-10 00:52:34  Update: 使用 PocketClaude GUI 名称
+ */
+
 /**
- * Claude Workspace Manager - GUI Entry Point
+ * PocketClaude - GUI Entry Point
  *
  * Starts the Express web server and opens the browser.
  * Use --demo to seed sample workspaces and sessions on first run.

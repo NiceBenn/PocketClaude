@@ -89,9 +89,11 @@ check('Providers section receives id post-render for rail anchor', () => {
     'expected settings-cat-providers id assignment after providers section lands');
 });
 
-check('Click handler smooth-scrolls inside the settings body', () => {
-  assert.ok(/scrollTo\(\s*\{[\s\S]{0,200}behavior:\s*['"]smooth['"]/.test(app),
-    'click handler must use scrollTo({ behavior: "smooth" })');
+check('Click handler switches the visible settings category', () => {
+  assert.ok(/addEventListener\(['"]click['"],[\s\S]{0,120}_showSettingsCat/.test(app),
+    'rail click handler must call _showSettingsCat');
+  assert.ok(/sec\.hidden\s*=\s*sec\.dataset\.category\s*!==\s*cat/.test(app),
+    '_showSettingsCat must hide categories other than the selected one');
 });
 
 console.log('  ' + '─'.repeat(32));

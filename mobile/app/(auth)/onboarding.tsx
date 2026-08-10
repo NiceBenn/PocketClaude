@@ -2,10 +2,10 @@
  * onboarding.tsx - Welcome screen for first-time users.
  *
  * Displayed when no servers are paired. Offers two paths to connect:
- * 1. Scan a QR code from the Myrlin desktop web UI
+ * 1. Scan a QR code from the PocketClaude desktop web UI
  * 2. Manually enter a server URL and password
  *
- * Uses Myrlin branding with Catppuccin-themed colors and Plus Jakarta Sans font.
+ * Uses PocketClaude branding with Catppuccin-themed colors and Plus Jakarta Sans font.
  */
 
 import React from 'react';
@@ -54,7 +54,7 @@ export default function OnboardingScreen() {
           },
         ]}
       >
-        Welcome to Myrlin
+        Welcome to PocketClaude
       </Text>
       <Text
         style={[
@@ -68,7 +68,7 @@ export default function OnboardingScreen() {
         ]}
       >
         Monitor and control your Claude Code sessions from your phone.
-        Connect to your Myrlin server to get started.
+        Connect to your PocketClaude server to get started.
       </Text>
 
       {/* Action buttons */}

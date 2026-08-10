@@ -2,7 +2,7 @@
  * Scheduled messages engine.
  *
  * Fires shell commands into a pty session on a delay (one-off) or on repeat
- * (recurring). State persists to ~/.myrlin/schedules.json so schedules survive
+ * (recurring). State persists to ~/.pocketclaude/schedules.json so schedules survive
  * server restarts. The engine is HTTP-agnostic: the route handlers in server.js
  * are thin adapters.
  *
@@ -11,7 +11,7 @@
  *   - store:      EventEmitter (the existing src/state/store Store), for session:deleted
  *   - clock:      { now(): number } — defaults to Date
  *   - schedule:   schedule(fn, ms) → handle; schedule.cancel(handle) — defaults to setTimeout
- *   - dataFile:   absolute path to schedules.json — defaults to ~/.myrlin/schedules.json
+ *   - dataFile:   absolute path to schedules.json — defaults to ~/.pocketclaude/schedules.json
  */
 
 const fs = require('fs');

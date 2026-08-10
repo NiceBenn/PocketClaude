@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════
-   Claude Workspace Manager - Frontend Application
+   PocketClaude - Frontend Application
    Vanilla JS SPA with Catppuccin Mocha theme
    ═══════════════════════════════════════════════════════════════ */
 
@@ -478,6 +478,16 @@ class CWMApp {
       resourcesBody: document.getElementById('resources-body'),
       resourcesRefreshBtn: document.getElementById('resources-refresh-btn'),
 
+      // CC Files
+      claudefilesPanel: document.getElementById('claudefiles-panel'),
+      claudefilesList: document.getElementById('claudefiles-list'),
+      claudefilesViewer: document.getElementById('claudefiles-viewer'),
+      claudefilesContent: document.getElementById('claudefiles-content'),
+      claudefilesBreadcrumb: document.getElementById('claudefiles-breadcrumb'),
+      claudefilesViewerTitle: document.getElementById('claudefiles-viewer-title'),
+      claudefilesViewerClose: document.getElementById('claudefiles-viewer-close'),
+      cfSearchInput: document.getElementById('cf-search-input'),
+
       // Subagent tracking
       detailSubagents: document.getElementById('detail-subagents'),
       detailSubagentCount: document.getElementById('detail-subagent-count'),
@@ -547,9 +557,10 @@ class CWMApp {
       this.login(this.els.loginPassword.value);
     });
 
-    // Logout & Restart All
-    this.els.logoutBtn.addEventListener('click', () => this.logout());
-    document.getElementById('restart-all-btn').addEventListener('click', () => this.restartAllSessions());
+    this.els.logoutBtn.addEventListener('click', async () => {
+      const ok = await this.showConfirmModal({ title: '退出登录', message: '确认退出登录吗？<br>退出后需要使用密码重新登录', confirmText: '确认', cancelText: '取消', confirmClass: 'btn-danger' });
+      if (ok) this.logout();
+    });
 
     // Password visibility toggle
     if (this.els.passwordToggleBtn) {
@@ -616,6 +627,12 @@ class CWMApp {
 
     // Sidebar toggle (mobile)
     this.els.sidebarToggle.addEventListener('click', () => this.toggleSidebar());
+
+    // Mobile Projects tab → open sidebar
+    const mobileProjectsTab = document.getElementById('mobile-projects-tab');
+    if (mobileProjectsTab) {
+      mobileProjectsTab.addEventListener('click', () => this.toggleSidebar());
+    }
 
     // View tabs
     this.els.viewTabs.forEach(tab => {
@@ -709,7 +726,6 @@ class CWMApp {
 
     // Session
     this.els.createSessionBtn.addEventListener('click', () => this.createSession());
-    document.getElementById('discover-btn').addEventListener('click', () => this.discoverSessions());
 
     // Detail actions
     this.els.detailBackBtn.addEventListener('click', () => this.deselectSession());
@@ -762,7 +778,7 @@ class CWMApp {
     });
 
     // Quick Switcher
-    this.els.openSwitcherBtn.addEventListener('click', () => this.openQuickSwitcher());
+    if (this.els.openSwitcherBtn) this.els.openSwitcherBtn.addEventListener('click', () => this.openQuickSwitcher());
     this.els.qsInput.addEventListener('input', () => this.onQuickSwitcherInput());
     this.els.qsOverlay.addEventListener('click', (e) => {
       if (e.target === this.els.qsOverlay) this.closeQuickSwitcher();
@@ -827,7 +843,17 @@ class CWMApp {
 
     // Cost dashboard controls
     if (this.els.costsRefreshBtn) {
-      this.els.costsRefreshBtn.addEventListener('click', () => this.loadCosts());
+      this.els.costsRefreshBtn.addEventListener('click', async () => {
+        const btn = this.els.costsRefreshBtn;
+        btn.disabled = true;
+        btn.style.opacity = '0.5';
+        try {
+          await this.api('POST', '/api/cost/recompute');
+        } catch (_) {}
+        await this.loadCosts();
+        btn.disabled = false;
+        btn.style.opacity = '';
+      });
     }
     if (this.els.costsPeriodSelector) {
       this.els.costsPeriodSelector.addEventListener('click', (e) => {
@@ -835,6 +861,23 @@ class CWMApp {
         if (btn && btn.dataset.period) {
           this.loadCosts(btn.dataset.period);
         }
+      });
+    }
+    const costsTabBar = document.getElementById('costs-tab-bar');
+    if (costsTabBar) {
+      costsTabBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('.costs-tab-btn');
+        if (!btn) return;
+        const tab = btn.dataset.costsTab;
+        costsTabBar.querySelectorAll('.costs-tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+        const toolbar = document.getElementById('costs-dashboard-toolbar');
+        const costsBody = document.getElementById('costs-body');
+        const pricingBody = document.getElementById('costs-pricing-body');
+        const isDashboard = tab === 'dashboard';
+        if (toolbar) toolbar.style.display = isDashboard ? '' : 'none';
+        if (costsBody) costsBody.style.display = isDashboard ? '' : 'none';
+        if (pricingBody) pricingBody.style.display = isDashboard ? 'none' : '';
+        if (!isDashboard) this._initPricingTable();
       });
     }
 
@@ -1164,6 +1207,7 @@ class CWMApp {
       this.els.mobileTabBar.querySelectorAll('.mobile-tab').forEach(tab => {
         tab.addEventListener('click', () => {
           const view = tab.dataset.view;
+          if (!view) return;
           if (view === 'more') {
             this.showMoreMenu();
           } else if (view === 'workspace') {
@@ -1254,37 +1298,6 @@ class CWMApp {
           return;
         }
 
-        // Keyboard toggle - show/hide dedicated mobile input field
-        // (bypasses xterm.js textarea entirely to avoid autocorrect duplication)
-        if (key === 'keyboard') {
-          const paneEl = btn.closest('.terminal-pane');
-          const inputRow = paneEl && paneEl.querySelector('.terminal-mobile-input-row');
-          const inputField = inputRow && inputRow.querySelector('.mobile-type-input');
-          const isActive = inputRow && inputRow.classList.contains('active');
-
-          if (isActive) {
-            // Closing: hide input row
-            if (inputRow) inputRow.classList.remove('active');
-            if (inputField) inputField.blur();
-            document.querySelectorAll('.toolbar-keyboard').forEach(kb => {
-              kb.classList.remove('toolbar-active');
-              kb.textContent = '\u2328 Type';
-            });
-          } else {
-            // Opening: show input row and focus
-            if (inputRow) inputRow.classList.add('active');
-            if (inputField) {
-              inputField.value = '';
-              inputField.focus();
-            }
-            document.querySelectorAll('.toolbar-keyboard').forEach(kb => {
-              kb.classList.add('toolbar-active');
-              kb.textContent = '\u2328 Typing';
-            });
-          }
-          return;
-        }
-
         // Copy terminal content to clipboard (mobile copy button)
         if (key === 'copy') {
           let textToCopy = '';
@@ -1338,37 +1351,6 @@ class CWMApp {
         const data = keyMap[key];
         if (data) {
           activePane.ws.send(JSON.stringify({ type: 'input', data }));
-        }
-      });
-    });
-
-    // ── Mobile input field: Send button + Enter key ──────────────
-    // Sends typed text to the active terminal's PTY, bypassing xterm.js textarea
-    document.querySelectorAll('.terminal-mobile-input-row').forEach(row => {
-      const input = row.querySelector('.mobile-type-input');
-      const sendBtn = row.querySelector('.mobile-send-btn');
-      if (!input || !sendBtn) return;
-
-      const sendInput = () => {
-        const paneEl = row.closest('.terminal-pane');
-        const slot = paneEl && parseInt(paneEl.dataset.slot, 10);
-        const pane = (slot != null) ? this.terminalPanes[slot] : null;
-        if (!pane || !pane.ws || pane.ws.readyState !== WebSocket.OPEN) return;
-        const text = input.value;
-        if (text) {
-          pane.ws.send(JSON.stringify({ type: 'input', data: text }));
-        }
-        // Always send Enter after the text
-        pane.ws.send(JSON.stringify({ type: 'input', data: '\r' }));
-        input.value = '';
-        input.focus();
-      };
-
-      sendBtn.addEventListener('click', sendInput);
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          sendInput();
         }
       });
     });
@@ -1826,6 +1808,47 @@ class CWMApp {
       let projLPTimer = null;
 
       projList.addEventListener('click', (e) => {
+        if (e.target.closest('.session-add-btn')) {
+          e.stopPropagation();
+          const sessionItem = e.target.closest('.project-session-item');
+          const claudeSessionId = sessionItem.dataset.sessionName;
+          const projectPath = sessionItem.dataset.projectPath;
+          const provider = sessionItem.dataset.provider || 'claude'; /* gsd:provider-literal-allowed */
+          const displayName = sessionItem.querySelector('.project-session-name').textContent;
+          const emptySlot = this.terminalPanes.findIndex(p => p === null);
+          if (emptySlot === -1) {
+            this.showToast('All terminal panes full. Close one first.', 'warning');
+            return;
+          }
+          this.setViewMode('terminal');
+          this.openTerminalInPane(emptySlot, claudeSessionId, displayName, {
+            cwd: projectPath,
+            resumeSessionId: claudeSessionId,
+            command: this.getProviderCliBinary(provider),
+            provider,
+          });
+          return;
+        }
+        if (e.target.closest('.project-add-btn')) {
+          e.stopPropagation();
+          const accordion = e.target.closest('.project-accordion');
+          const projectPath = accordion.dataset.path;
+          const projectName = accordion.querySelector('.project-name').textContent;
+          const provider = accordion.dataset.provider || 'claude'; /* gsd:provider-literal-allowed */
+          const emptySlot = this.terminalPanes.findIndex(p => p === null);
+          if (emptySlot === -1) {
+            this.showToast('All terminal panes full. Close one first.', 'warning');
+            return;
+          }
+          const sid = 'proj-' + Date.now().toString(36);
+          this.setViewMode('terminal');
+          this.openTerminalInPane(emptySlot, sid, projectName, {
+            cwd: projectPath,
+            command: this.getProviderCliBinary(provider),
+            provider,
+          });
+          return;
+        }
         const header = e.target.closest('.project-accordion-header');
         if (header) {
           if (e.target.closest('.project-session-item')) return;
@@ -1956,6 +1979,24 @@ class CWMApp {
     this.startConflictChecks();
     this.checkForUpdates();
     this.startSchedulePolling();
+  }
+
+  /** Dynamically inject icon vendor bundles (lucide + material-icons). */
+  _preloadIconBundles() {
+    const load = (src) => new Promise((resolve) => {
+      if (document.querySelector(`script[src="${src}"]`)) { resolve(); return; }
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = resolve;
+      s.onerror = resolve; // non-fatal
+      document.head.appendChild(s);
+    });
+    // Load sequentially so lucide finishes before the heavier material bundle
+    load('vendor/lucide.bundle.js').then(() => load('vendor/material-icons.bundle.js')).then(() => {
+      // Re-render project list so workspace icons (if any) appear
+      if (typeof this.renderProjects === 'function') this.renderProjects();
+    });
   }
 
   async init() {
@@ -2121,6 +2162,9 @@ class CWMApp {
     this.els.app.hidden = false;
     // Show mobile tab bar after login
     if (this.els.mobileTabBar) this.els.mobileTabBar.hidden = false;
+    // Restore saved theme
+    const savedTheme = localStorage.getItem('cwm_theme');
+    if (savedTheme) this.setTheme(savedTheme);
   }
 
 
@@ -2132,7 +2176,7 @@ class CWMApp {
     // Restore persisted state
     const savedWorkspaceId = localStorage.getItem('cwm_activeWorkspace');
     const savedViewMode = localStorage.getItem('cwm_viewMode');
-    if (savedViewMode && ['workspace', 'all', 'costs', 'recent', 'terminal', 'docs', 'resources'].includes(savedViewMode)) {
+    if (savedViewMode && ['workspace', 'all', 'costs', 'recent', 'terminal', 'docs', 'resources', 'claudefiles'].includes(savedViewMode)) {
       this.state.viewMode = savedViewMode;
     }
     // Always apply the current view mode (handles default 'terminal' for new users)
@@ -2194,8 +2238,20 @@ class CWMApp {
     try {
       const mode = this.state.viewMode;
 
-      // Always fetch ALL sessions for sidebar workspace rendering
-      const allData = await this.api('GET', '/api/sessions?mode=all');
+      // Build mode-specific path (if needed)
+      let modePath = null;
+      if (mode === 'workspace' || mode === 'recent') {
+        modePath = `/api/sessions?mode=${mode}`;
+        if (mode === 'workspace' && this.state.activeWorkspace) {
+          modePath += `&workspaceId=${this.state.activeWorkspace.id}`;
+        }
+      }
+
+      // Fire both requests in parallel — avoids two serial round-trips over Cloudflare
+      const requests = [this.api('GET', '/api/sessions?mode=all')];
+      if (modePath) requests.push(this.api('GET', modePath));
+      const [allData, modeData] = await Promise.all(requests);
+
       this.state.allSessions = allData.sessions || [];
 
       // If workspace mode but no workspace active, show empty
@@ -2206,18 +2262,7 @@ class CWMApp {
         return;
       }
 
-      // Fetch mode-specific sessions for the main session list panel
-      if (mode === 'workspace' || mode === 'recent') {
-        let path = `/api/sessions?mode=${mode}`;
-        if (mode === 'workspace' && this.state.activeWorkspace) {
-          path += `&workspaceId=${this.state.activeWorkspace.id}`;
-        }
-        const data = await this.api('GET', path);
-        this.state.sessions = data.sessions || [];
-      } else {
-        // 'all' mode - reuse the full list we already fetched
-        this.state.sessions = this.state.allSessions;
-      }
+      this.state.sessions = modeData ? (modeData.sessions || []) : this.state.allSessions;
 
       // Clear stale selectedSession if it no longer exists in the loaded session list
       // (e.g. deleted by another client or via SSE session:deleted event)
@@ -2949,7 +2994,7 @@ class CWMApp {
     if (!session) {
       // Plan 22-04: ad-hoc fallback. Some panes (Codex Desktop sessions
       // opened via right-click, drag-dropped Claude sessions, etc.) have no
-      // Myrlin store record. Build a reduced item list using the pane's
+      // PocketClaude store record. Build a reduced item list using the pane's
       // spawnOpts so the right-click is still useful. Items that require
       // server-side state we don't have (Start/Stop/Restart by id, Tags,
       // Spinoff Tasks, Move-to-workspace) are skipped on purpose.
@@ -3106,7 +3151,7 @@ class CWMApp {
   }
 
   /**
-   * Build a reduced item list for an ad-hoc pane (no Myrlin store record).
+   * Build a reduced item list for an ad-hoc pane (no PocketClaude store record).
    *
    * Plan 22-04: right-click on a Codex Desktop pane opened via "Open in
    * Terminal" used to show almost nothing because _buildSessionContextItems
@@ -3808,7 +3853,7 @@ class CWMApp {
   // Legacy alias for any remaining callers
   toggleTheme() {
     const current = document.documentElement.dataset.theme || 'mocha';
-    const themes = ['mocha', 'macchiato', 'frappe', 'nord', 'dracula', 'tokyo-night', 'cherry', 'ocean', 'amber', 'mint', 'latte', 'rose-pine-dawn', 'gruvbox-light'];
+    const themes = ['mocha', 'macchiato', 'frappe', 'nord', 'dracula', 'tokyo-night', 'cherry', 'ocean', 'amber', 'mint', 'latte', 'rose-pine-dawn', 'gruvbox-light', 'claude']; // gsd:provider-literal-allowed
     const next = themes[(themes.indexOf(current) + 1) % themes.length];
     this.setTheme(next);
   }
@@ -3892,23 +3937,24 @@ class CWMApp {
   /** Returns the full settings registry with metadata for rendering */
   getSettingsRegistry() {
     return [
-      { key: 'paneColorHighlights', label: 'Pane Color Highlights', description: 'Color-coded left border on terminal pane headers, with matching pips in sidebar', category: 'Terminal' },
-      { key: 'activityIndicators', label: 'Activity Indicators', description: 'Show real-time activity labels (Reading, Writing, etc.) on pane headers', category: 'Terminal' },
-      { key: 'autoOpenTerminal', label: 'Auto-open Terminal on Start', description: 'Automatically open a terminal when starting a session', category: 'Terminal' },
-      { key: 'completionNotifications', label: 'Completion Notifications', description: 'Sound and toast when a background terminal finishes', category: 'Notifications' },
-      { key: 'sessionCountInHeader', label: 'Session Count in Header', description: 'Show running/total session stats in the header bar', category: 'Interface' },
-      { key: 'confirmBeforeClose', label: 'Confirm Before Close', description: 'Ask for confirmation before closing terminal panes', category: 'Interface' },
-      { key: 'uiScale', label: 'UI Scale', description: 'Adjust the overall interface size', category: 'Interface', type: 'scale' },
-      { key: 'headerHeight', label: 'Header Height', description: 'Adjust the height of the top header bar', category: 'Interface', type: 'slider', min: 35, max: 80, default: 80, unit: 'px' },
-      { key: 'autoTrustDialogs', label: 'Auto-accept Trust Dialogs', description: 'Automatically accept safe trust/permission prompts in terminals. Dangerous prompts (delete, credentials) are never auto-accepted.', category: 'Automation' },
-      { key: 'enableWorktreeTasks', label: 'Worktree Tasks', description: 'Enable automated worktree task creation and review workflow', category: 'Advanced' },
-      { key: 'enableTd', label: 'td Task Management', description: 'Show td issue tracking integration (github.com/marcus/td). When disabled, hides all td UI including the docs panel section and sidebar toggle.', category: 'Advanced' },
-      { key: 'tdBinary', label: 'td Binary Path', description: 'Optional. td is an alternative task management system (github.com/marcus/td) — Myrlin works fine without it. If installed, set the absolute path to the binary here, or leave blank to use the TD_BINARY environment variable or "td" from PATH. Example: /home/user/go/bin/td', category: 'Advanced', type: 'server-text', placeholder: 'e.g. /home/user/go/bin/td', apiEndpoint: '/api/td/binary', apiField: 'binary' },
-      { key: 'maxConcurrentTasks', label: 'Max Concurrent Tasks', description: 'Maximum number of worktree tasks that can run simultaneously (1-8)', category: 'Advanced', type: 'number', min: 1, max: 8 },
-      { key: 'defaultModelPlanning', label: 'Default Model (Planning)', description: 'Auto-assign when tasks enter Planning. Haiku is fast/cheap for exploration. Only applies to tasks without a model set.', category: 'Advanced', type: 'select', options: [{ value: '', label: 'None' }, { value: 'haiku', label: 'Haiku (fast, cheap)' }, { value: 'sonnet', label: 'Sonnet (balanced)' }, { value: 'opus', label: 'Opus (thorough)' }, { value: 'sonnet[1m]', label: 'Sonnet 1M' }, { value: 'opusplan', label: 'OpusPlan' }] },
-      { key: 'defaultModelRunning', label: 'Default Model (Running)', description: 'Auto-assign when tasks enter Running. Sonnet balances speed and quality for implementation. Only applies to tasks without a model set.', category: 'Advanced', type: 'select', options: [{ value: '', label: 'None' }, { value: 'haiku', label: 'Haiku (fast, cheap)' }, { value: 'sonnet', label: 'Sonnet (balanced)' }, { value: 'opus', label: 'Opus (thorough)' }, { value: 'sonnet[1m]', label: 'Sonnet 1M' }, { value: 'opusplan', label: 'OpusPlan' }] },
-      { key: 'anthropicApiKey', label: 'Anthropic API Key', description: 'Required for AI-powered session finder. Uses Claude Haiku for fast, low-cost semantic search across your projects and sessions. Get a key at console.anthropic.com.', category: 'AI', type: 'server-text', placeholder: 'sk-ant-...', apiEndpoint: '/api/keys/anthropic', apiField: 'key' },
-      { key: 'cfNamedTunnel', label: 'Cloudflare Named Tunnel', description: 'Expose Myrlin on the internet via your own domain. Go to one.dash.cloudflare.com → Networks → Tunnels → Create a tunnel, then copy the token from the install command (the long eyJ… string).', category: 'Remote Access', type: 'tunnel' },
+      { key: 'paneColorHighlights', label: '终端颜色标记', description: '在终端面板标题左侧显示彩色边框，侧边栏中也会显示对应颜色的小圆点', category: '终端' },
+      { key: 'activityIndicators', label: '活动状态提示', description: '在终端面板标题上实时显示活动标签（读取中、写入中等）', category: '终端' },
+      { key: 'autoOpenTerminal', label: '启动时自动打开终端', description: '新建会话时自动打开一个终端', category: '终端' },
+      { key: 'completionNotifications', label: '完成通知', description: '后台终端任务完成时发出提示音和通知', category: '通知' },
+      { key: 'sessionCountInHeader', label: '顶栏显示会话数量', description: '在顶部导航栏显示正在运行/总会话数统计', category: '界面' },
+      { key: 'confirmBeforeClose', label: '关闭前确认', description: '关闭终端面板前弹出确认提示', category: '界面' },
+      { key: 'uiScale', label: '界面缩放', description: '调整整体界面大小', category: '界面', type: 'scale' },
+      { key: 'headerHeight', label: '顶栏高度', description: '调整顶部导航栏的高度', category: '界面', type: 'slider', min: 35, max: 80, default: 80, unit: 'px' },
+      { key: 'autoTrustDialogs', label: '自动接受信任对话框', description: '自动接受终端中的安全信任/权限提示。危险操作（删除、凭据相关）不会被自动接受。', category: '自动化' },
+      { key: 'enableWorktreeTasks', label: 'Worktree 任务', description: '启用自动化 worktree 任务创建和审核工作流', category: '高级' },
+      { key: 'enableTd', label: 'td 任务管理', description: '显示 td 问题跟踪集成（github.com/marcus/td）。禁用后将隐藏所有 td 相关界面。', category: '高级' },
+      { key: 'tdBinary', label: 'td 可执行文件路径', description: '可选。td 是第三方任务管理工具，不安装也不影响 PocketClaude 正常使用。如已安装，请填写绝对路径，或留空以使用 PATH 中的 td。', category: '高级', type: 'server-text', placeholder: '例如 /home/user/go/bin/td', apiEndpoint: '/api/td/binary', apiField: 'binary' },
+      { key: 'maxConcurrentTasks', label: '最大并发任务数', description: '同时运行的 worktree 任务上限（1-8）', category: '高级', type: 'number', min: 1, max: 8 },
+      { key: 'defaultModelPlanning', label: '默认模型（规划阶段）', description: '任务进入规划阶段时自动分配的模型。仅对未手动设置模型的任务生效。', category: '高级', type: 'select', options: [{ value: '', label: '无' }, { value: 'haiku', label: 'Haiku（快速低价）' }, { value: 'sonnet', label: 'Sonnet（均衡）' }, { value: 'opus', label: 'Opus（深度）' }, { value: 'sonnet[1m]', label: 'Sonnet 1M' }, { value: 'opusplan', label: 'OpusPlan' }] },
+      { key: 'defaultModelRunning', label: '默认模型（执行阶段）', description: '任务进入执行阶段时自动分配的模型。仅对未手动设置模型的任务生效。', category: '高级', type: 'select', options: [{ value: '', label: '无' }, { value: 'haiku', label: 'Haiku（快速低价）' }, { value: 'sonnet', label: 'Sonnet（均衡）' }, { value: 'opus', label: 'Opus（深度）' }, { value: 'sonnet[1m]', label: 'Sonnet 1M' }, { value: 'opusplan', label: 'OpusPlan' }] },
+      { key: 'anthropicApiKey', label: 'Anthropic API Key', description: 'AI 会话搜索功能所需。使用 Claude Haiku 在项目和会话中进行语义搜索。在 console.anthropic.com 获取。', category: 'AI', type: 'server-text', placeholder: 'sk-ant-...', apiEndpoint: '/api/keys/anthropic', apiField: 'key' },
+      { key: 'cfQuickTunnel', label: 'Quick Tunnel', description: '无需账号和域名，一键生成临时公网地址。每次重启地址会变，适合临时外网访问。', category: '远程访问', type: 'quick-tunnel' },
+      { key: 'cfNamedTunnel', label: 'Cloudflare 隧道', description: '通过自定义域名将 PocketClaude 暴露到公网。前往 one.dash.cloudflare.com → Networks → Tunnels 创建隧道，复制安装命令中的 token（eyJ… 开头的长字符串）。', category: '远程访问', type: 'tunnel' },
     ];
   }
 
@@ -3963,15 +4009,6 @@ class CWMApp {
         shortcut: 'Ctrl+Shift+F',
         icon: '&#128269;',
         action: () => this.openGlobalSearch(),
-      },
-      {
-        id: 'discover-sessions',
-        name: 'Discover Local Sessions',
-        description: 'Scan this PC for existing Claude Code sessions not yet in a project',
-        category: 'action',
-        tags: ['discover', 'import', 'scan', 'local', 'projects', 'find'],
-        icon: '&#128269;',
-        action: () => this.discoverSessions(),
       },
       {
         id: 'toggle-theme',
@@ -4073,8 +4110,8 @@ class CWMApp {
       {
         id: 'themes',
         name: 'Themes',
-        description: '13 themes including Catppuccin, Nord, Dracula, Tokyo Night, and 3 light themes',
-        detail: 'Click the theme icon in the header to pick from 10 dark and 3 light themes. Your preference is saved across sessions.',
+        description: '14 themes including Catppuccin, Nord, Dracula, Tokyo Night, and 4 light themes',
+        detail: 'Click the theme icon in the header to pick from 10 dark and 4 light themes. Your preference is saved across sessions.',
         category: 'feature',
         tags: ['theme', 'dark', 'light', 'catppuccin', 'nord', 'dracula', 'tokyo', 'rose', 'gruvbox', 'color', 'appearance'],
         icon: '&#127912;',
@@ -4456,7 +4493,7 @@ class CWMApp {
     // let the async section fill it in; if BOTH are empty, the empty
     // state is shown by _renderProvidersSection's fallback.
     if (filtered.length === 0) {
-      this.els.settingsBody.innerHTML = '<div id="settings-providers-placeholder"></div><div class="settings-empty" id="settings-empty-fallback">No matching settings</div>';
+      this.els.settingsBody.innerHTML = '<div id="settings-providers-placeholder"></div><div class="settings-empty" id="settings-empty-fallback">未找到匹配的设置项</div>';
       this._renderProvidersSection(lowerFilter).then(providersHtml => {
         const placeholder = document.getElementById('settings-providers-placeholder');
         const emptyEl = document.getElementById('settings-empty-fallback');
@@ -4553,19 +4590,35 @@ class CWMApp {
           // A text setting persisted on the server (not localStorage).
           // Value is loaded async after render via loadServerTextSettings().
           html += `
-            <div class="settings-row" data-setting-key="${item.key}">
+            <div class="settings-row" data-setting-key="${item.key}" style="flex-direction:column;align-items:flex-start;gap:6px;">
               <div class="settings-row-info">
                 <div class="settings-row-label">${this.escapeHtml(item.label)}</div>
                 <div class="settings-row-desc">${this.escapeHtml(item.description)}</div>
               </div>
-              <div style="display:flex;gap:6px;align-items:center;">
+              <div style="display:flex;gap:6px;align-items:center;width:100%;">
                 <input type="text" class="settings-server-text-input" id="server-text-${item.key}"
                   data-api-endpoint="${this.escapeHtml(item.apiEndpoint || '')}"
                   data-api-field="${this.escapeHtml(item.apiField || 'value')}"
                   placeholder="${this.escapeHtml(item.placeholder || '')}"
-                  style="font-size:12px;padding:4px 8px;background:var(--mantle);border:1px solid var(--surface1);border-radius:4px;color:inherit;width:220px;" />
-                <button class="settings-server-text-save btn btn-ghost btn-sm" data-input-id="server-text-${item.key}" style="font-size:12px;">Save</button>
+                  style="flex:1;font-size:12px;padding:4px 8px;background:var(--mantle);border:1px solid var(--surface1);border-radius:4px;color:inherit;" />
+                <button class="settings-server-text-save btn btn-primary btn-sm" data-input-id="server-text-${item.key}" style="font-size:12px;">保存</button>
                 <span class="settings-server-text-status" id="server-text-status-${item.key}" style="font-size:11px;opacity:0.6;"></span>
+              </div>
+            </div>`;
+        } else if (item.type === 'quick-tunnel') {
+          html += `
+            <div class="settings-row" data-setting-key="${item.key}" style="flex-direction:column;align-items:flex-start;gap:8px;padding:10px 0;">
+              <div class="settings-row-info">
+                <div class="settings-row-label">${this.escapeHtml(item.label)}</div>
+                <div class="settings-row-desc">${this.escapeHtml(item.description)}</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span id="qt-status" style="font-size:11px;font-family:monospace;opacity:0.65;">未运行</span>
+                <button id="qt-copy-btn" class="btn btn-ghost btn-sm" style="display:none;">复制地址</button>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button id="qt-start-btn" class="btn btn-primary btn-sm">启动</button>
+                <button id="qt-stop-btn" class="btn btn-secondary btn-sm" style="display:none;">停止</button>
               </div>
             </div>`;
         } else if (item.type === 'tunnel') {
@@ -4577,23 +4630,23 @@ class CWMApp {
               </div>
               <div id="named-tunnel-status" style="font-size:11px;font-family:monospace;opacity:0.65;">checking...</div>
               <ol style="font-size:11px;opacity:0.55;margin:2px 0 4px 16px;padding:0;line-height:1.7;">
-                <li>Open <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener" style="color:inherit;">one.dash.cloudflare.com</a> → Networks → Tunnels</li>
-                <li>Create a tunnel → Cloudflared → copy the <code style="font-size:10px;">eyJ…</code> token → paste below → Save</li>
-                <li>Add a public hostname: subdomain of your choice, your domain, Type <code style="font-size:10px;">HTTP</code>, URL <code style="font-size:10px;">localhost:3456</code></li>
-                <li>Click Start below (or enable Auto-start)</li>
+                <li>打开 <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener" style="color:inherit;">one.dash.cloudflare.com</a> → Networks → Tunnels</li>
+                <li>新建隧道 → Cloudflared → 复制 <code style="font-size:10px;">eyJ…</code> token → 粘贴到下方 → 保存</li>
+                <li>添加公共域名：填写子域名、你的域名，类型选 <code style="font-size:10px;">HTTP</code>，URL 填 <code style="font-size:10px;">localhost:3456</code></li>
+                <li>点击下方「启动」（或开启自动启动）</li>
               </ol>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%;">
                 <input type="password" id="named-tunnel-token-input" autocomplete="off"
                   placeholder="eyJ… token from Cloudflare dashboard"
-                  style="flex:1;min-width:180px;font-size:12px;padding:4px 8px;background:var(--input-bg,#1e1e2e);border:1px solid var(--border,#444);border-radius:4px;color:inherit;" />
-                <button id="named-tunnel-save-btn" style="font-size:12px;padding:4px 10px;border-radius:4px;border:1px solid var(--border,#555);background:var(--btn-bg,#313244);color:inherit;cursor:pointer;">Save</button>
+                  style="flex:1;min-width:180px;font-size:12px;padding:4px 8px;background:var(--mantle);border:1px solid var(--surface1);border-radius:4px;color:inherit;" />
+                <button id="named-tunnel-save-btn" class="btn btn-primary btn-sm">保存</button>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                <button id="named-tunnel-start-btn" style="font-size:12px;padding:4px 10px;border-radius:4px;border:none;background:#89b4fa;color:#1e1e2e;cursor:pointer;font-weight:600;">Start</button>
-                <button id="named-tunnel-stop-btn" style="font-size:12px;padding:4px 10px;border-radius:4px;border:1px solid var(--border,#555);background:var(--btn-bg,#313244);color:inherit;cursor:pointer;">Stop</button>
+                <button id="named-tunnel-start-btn" class="btn btn-primary btn-sm">启动</button>
+                <button id="named-tunnel-stop-btn" class="btn btn-secondary btn-sm">停止</button>
                 <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;user-select:none;">
                   <input type="checkbox" id="named-tunnel-autostart" style="cursor:pointer;" />
-                  Auto-start on launch
+                  启动时自动开启
                 </label>
               </div>
             </div>`;
@@ -4814,6 +4867,73 @@ class CWMApp {
       });
     }
 
+    // ── Quick Tunnel controls ──────────────────────────────
+    const qtStatus = document.getElementById('qt-status');
+    const qtStartBtn = document.getElementById('qt-start-btn');
+    const qtStopBtn = document.getElementById('qt-stop-btn');
+    const qtCopyBtn = document.getElementById('qt-copy-btn');
+    let _qtId = null;
+
+    const qtSetActive = (url) => {
+      if (qtStatus) qtStatus.textContent = url || '连接中…';
+      if (qtStartBtn) qtStartBtn.style.display = 'none';
+      if (qtStopBtn) qtStopBtn.style.display = '';
+      if (qtCopyBtn) { qtCopyBtn.style.display = url ? '' : 'none'; qtCopyBtn.dataset.url = url || ''; }
+    };
+    const qtSetIdle = () => {
+      if (qtStatus) qtStatus.textContent = '未运行';
+      if (qtStartBtn) { qtStartBtn.style.display = ''; qtStartBtn.textContent = '启动'; qtStartBtn.disabled = false; }
+      if (qtStopBtn) qtStopBtn.style.display = 'none';
+      if (qtCopyBtn) qtCopyBtn.style.display = 'none';
+      _qtId = null;
+    };
+
+    // Check if a quick tunnel is already running
+    if (qtStatus) {
+      fetch('/api/tunnels', { headers: { Authorization: 'Bearer ' + this.state.token } })
+        .then(r => r.json()).then(d => {
+          const existing = (d.tunnels || []).find(t => t.port === 3456);
+          if (existing) { _qtId = existing.id; qtSetActive(existing.url); }
+        }).catch(() => {});
+    }
+
+    if (qtStartBtn) {
+      qtStartBtn.addEventListener('click', async () => {
+        qtStartBtn.textContent = '启动中…';
+        qtStartBtn.disabled = true;
+        try {
+          const r = await fetch('/api/tunnels', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.state.token },
+            body: JSON.stringify({ port: 3456, label: 'PocketClaude Quick Tunnel' }),
+          });
+          const d = await r.json();
+          if (d.error) { this.showToast(d.error, 'error'); qtSetIdle(); return; }
+          _qtId = d.id;
+          qtSetActive(d.url);
+          this.showToast('隧道已启动：' + d.url, 'success');
+        } catch (_) {
+          this.showToast('启动失败', 'error');
+          qtSetIdle();
+        }
+      });
+    }
+
+    if (qtStopBtn) {
+      qtStopBtn.addEventListener('click', async () => {
+        if (!_qtId) return;
+        await fetch('/api/tunnels/' + _qtId, { method: 'DELETE', headers: { Authorization: 'Bearer ' + this.state.token } }).catch(() => {});
+        qtSetIdle();
+        this.showToast('隧道已停止', 'info');
+      });
+    }
+
+    if (qtCopyBtn) {
+      qtCopyBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(qtCopyBtn.dataset.url || '').then(() => this.showToast('地址已复制', 'success'));
+      });
+    }
+
     // Bind toggle change events
     this.els.settingsBody.querySelectorAll('input[data-setting]').forEach(input => {
       input.addEventListener('change', (e) => {
@@ -4967,46 +5087,35 @@ class CWMApp {
       seen.add(c);
       return true;
     });
+    // Preserve active category before rebuilding innerHTML
+    const activeCat = nav.querySelector('.settings-nav-item.is-active')?.dataset.cat || null;
+
     nav.innerHTML = ordered.map(cat => {
       const slug = this._settingsCategorySlug(cat);
-      return `<button class="settings-nav-item" data-slug="${this.escapeHtml(slug)}" type="button">${this.escapeHtml(cat)}</button>`;
+      return `<button class="settings-nav-item" data-slug="${this.escapeHtml(slug)}" data-cat="${this.escapeHtml(cat)}" type="button">${this.escapeHtml(cat)}</button>`;
     }).join('');
 
     nav.querySelectorAll('.settings-nav-item').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        const slug = btn.dataset.slug;
-        const target = document.getElementById('settings-cat-' + slug);
-        if (target && this.els.settingsBody) {
-          // smooth-scroll inside the settings body, not the page
-          this.els.settingsBody.scrollTo({
-            top: target.offsetTop - 8,
-            behavior: 'smooth',
-          });
-        }
-      });
+      btn.addEventListener('click', () => this._showSettingsCat(btn.dataset.cat));
     });
 
-    // Mark the first visible item as active so the rail has an anchor
-    // before the user scrolls.
-    const firstBtn = nav.querySelector('.settings-nav-item');
-    if (firstBtn) firstBtn.classList.add('is-active');
+    // Restore previously active category, or default to first
+    const toShow = activeCat || ordered[0];
+    if (toShow) this._showSettingsCat(toShow);
+  }
 
-    // Wire scroll-spy once per settings open. The handler is throttled
-    // via requestAnimationFrame so smooth-scroll animations don't peg
-    // the main thread.
-    if (!this._settingsScrollSpyBound && this.els.settingsBody) {
-      this._settingsScrollSpyBound = true;
-      let ticking = false;
-      const onScroll = () => {
-        if (ticking) return;
-        ticking = true;
-        requestAnimationFrame(() => {
-          this._updateSettingsActiveNavItem();
-          ticking = false;
-        });
-      };
-      this.els.settingsBody.addEventListener('scroll', onScroll, { passive: true });
+  _showSettingsCat(cat) {
+    const nav = document.getElementById('settings-nav');
+    if (nav) {
+      nav.querySelectorAll('.settings-nav-item').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.cat === cat);
+      });
+    }
+    if (this.els.settingsBody) {
+      this.els.settingsBody.querySelectorAll('.settings-category').forEach(sec => {
+        sec.hidden = sec.dataset.category !== cat;
+      });
+      this.els.settingsBody.scrollTop = 0;
     }
   }
 
@@ -5110,10 +5219,8 @@ class CWMApp {
 
     const isProjects = view === 'projects';
 
-    // Toggle Projects section visibility
-    if (this.els.sidebarProjectsHeader) this.els.sidebarProjectsHeader.hidden = !isProjects;
-    if (this.els.workspaceList) this.els.workspaceList.hidden = !isProjects;
-    if (document.getElementById('sidebar-meta')) document.getElementById('sidebar-meta').hidden = !isProjects;
+    // Toggle discovered projects list visibility
+    if (this.els.projectsList) this.els.projectsList.hidden = !isProjects;
 
     // Toggle sidebar tasks visibility
     if (this.els.sidebarTasksList) {
@@ -7748,176 +7855,6 @@ class CWMApp {
     return null;
   }
 
-  async restartAllSessions() {
-    const runningSessions = this.state.sessions.filter(s => s.status === 'running' || s.status === 'idle');
-    if (runningSessions.length === 0) {
-      this.showToast('No running sessions to restart', 'info');
-      return;
-    }
-
-    const confirmed = await this.showConfirmModal({
-      title: 'Restart All Sessions',
-      message: `Restart <strong>${runningSessions.length}</strong> running session(s)? This will stop and relaunch each one, picking up any new login credentials.`,
-      confirmText: 'Restart All',
-      confirmClass: 'btn-primary',
-    });
-
-    if (!confirmed) return;
-
-    for (const s of runningSessions) {
-      try {
-        await this.api('POST', `/api/sessions/${s.id}/restart`);
-      } catch {
-        // continue with others
-      }
-    }
-    this.showToast(`Restarted ${runningSessions.length} session(s)`, 'success');
-    await this.loadSessions();
-    await this.loadStats();
-  }
-
-
-  /* ═══════════════════════════════════════════════════════════
-     DISCOVER LOCAL SESSIONS
-     ═══════════════════════════════════════════════════════════ */
-
-  async discoverSessions() {
-    try {
-      // Phase 18-04: native v1.2 shape (Phase 15 back-compat shim retired).
-      // /api/discover returns { projects: { claude: [...], codex: [...] } };
-      // merge across providers into a flat sorted-by-mtime list so the
-      // launcher's modal continues to receive a plain array.
-      const data = await this.api('GET', '/api/discover');
-      const projects = this._mergeProjectsByProvider(data.projects || {});
-
-      if (projects.length === 0) {
-        this.showToast('No projects found on this PC', 'info');
-        return;
-      }
-
-      // Build the discover modal content
-      const projectRows = projects.map(p => {
-        const name = p.realPath.split('\\').pop() || p.encodedName;
-        const active = p.lastActive ? this.relativeTime(p.lastActive) : 'never';
-        const badges = [
-          p.hasClaudeMd ? '<span class="discover-badge discover-badge-claude">CLAUDE.md</span>' : '',
-          !p.dirExists ? '<span class="discover-badge discover-badge-missing">missing</span>' : '',
-        ].filter(Boolean).join(' ');
-
-        const latestSession = p.sessions && p.sessions.length > 0 ? p.sessions[0] : null;
-        const latestSessionId = latestSession ? latestSession.claudeSessionId : '';
-        const latestSessionTitle = latestSession ? (latestSession.title || '') : '';
-        return `<div class="discover-row" data-path="${this.escapeHtml(p.realPath)}" data-name="${this.escapeHtml(name)}" data-session-id="${this.escapeHtml(latestSessionId)}" data-session-title="${this.escapeHtml(latestSessionTitle)}">
-          <div class="discover-check">
-            <input type="checkbox" class="discover-cb" ${p.dirExists ? 'checked' : ''} ${!p.dirExists ? 'disabled' : ''}>
-          </div>
-          <div class="discover-info">
-            <div class="discover-name">${this.escapeHtml(name)} ${badges}</div>
-            <div class="discover-path">${this.escapeHtml(p.realPath)}</div>
-          </div>
-          <div class="discover-meta">
-            <span class="discover-count">${p.sessionCount} sessions</span>
-            <span class="discover-time">${active}</span>
-          </div>
-        </div>`;
-      }).join('');
-
-      this.els.modalTitle.textContent = 'Discover Claude Sessions';
-      this.els.modalBody.innerHTML = `
-        <p style="color: var(--text-secondary); margin-bottom: 12px; font-size: 13px;">
-          Found <strong>${projects.length}</strong> Claude projects on this PC. Select which ones to import as sessions into the current project.
-        </p>
-        <div class="discover-actions" style="display: flex; gap: 8px; margin-bottom: 12px;">
-          <button class="btn btn-ghost btn-sm" id="discover-select-all">Select All</button>
-          <button class="btn btn-ghost btn-sm" id="discover-select-none">Select None</button>
-        </div>
-        <div class="discover-list" style="max-height: 400px; overflow-y: auto;">${projectRows}</div>
-      `;
-      this.els.modalConfirmBtn.textContent = 'Import Selected';
-      this.els.modalConfirmBtn.className = 'btn btn-primary';
-      this.els.modalConfirmBtn.disabled = false;
-      this.els.modalCancelBtn.textContent = 'Cancel';
-      this.els.modalOverlay.hidden = false;
-
-      // Select all / none
-      document.getElementById('discover-select-all').addEventListener('click', () => {
-        this.els.modalBody.querySelectorAll('.discover-cb:not(:disabled)').forEach(cb => cb.checked = true);
-      });
-      document.getElementById('discover-select-none').addEventListener('click', () => {
-        this.els.modalBody.querySelectorAll('.discover-cb').forEach(cb => cb.checked = false);
-      });
-
-      // Wire confirm button to resolve the promise
-      const confirmHandler = () => {
-        this.els.modalConfirmBtn.disabled = true;
-        this.els.modalConfirmBtn.removeEventListener('click', confirmHandler);
-        this.closeModal(true);
-      };
-      this.els.modalConfirmBtn.addEventListener('click', confirmHandler);
-
-      // Wait for confirm/cancel
-      const result = await new Promise(resolve => {
-        this.modalResolve = resolve;
-      });
-
-      if (!result) return;
-
-      // Get checked projects
-      const rows = this.els.modalBody.querySelectorAll('.discover-row');
-      const selected = [];
-      rows.forEach(row => {
-        const cb = row.querySelector('.discover-cb');
-        if (cb && cb.checked) {
-          selected.push({
-            name: row.dataset.sessionTitle || row.dataset.name,
-            path: row.dataset.path,
-            sessionId: row.dataset.sessionId || '',
-          });
-        }
-      });
-
-      if (selected.length === 0) {
-        this.showToast('No projects selected', 'info');
-        return;
-      }
-
-      // Need an active workspace to import into
-      if (!this.state.activeWorkspace) {
-        this.showToast('Select or create a project first', 'warning');
-        return;
-      }
-
-      // Create sessions for each selected project
-      let created = 0;
-      for (const proj of selected) {
-        try {
-          const sessionData = {
-            name: proj.name,
-            workspaceId: this.state.activeWorkspace.id,
-            workingDir: proj.path,
-            topic: '',
-            command: 'claude', // gsd:provider-literal-allowed (v1.1 frontend default; refactor deferred to Phase 18)
-          };
-          // Pass the Claude CLI session UUID so cost tracking works immediately
-          if (proj.sessionId) {
-            sessionData.resumeSessionId = proj.sessionId;
-          }
-          await this.api('POST', '/api/sessions', sessionData);
-          created++;
-        } catch {
-          // skip duplicates or errors
-        }
-      }
-
-      this.showToast(`Imported ${created} session(s)`, 'success');
-      await this.loadSessions();
-      await this.loadStats();
-
-    } catch (err) {
-      this.showToast(err.message || 'Failed to discover sessions', 'error');
-    }
-  }
-
 
   /* ═══════════════════════════════════════════════════════════
      VIEW MODE
@@ -7950,14 +7887,15 @@ class CWMApp {
       this._resourcesInterval = null;
     }
 
-    // Toggle terminal grid vs session panels vs docs vs resources vs costs vs tasks
+    // Toggle terminal grid vs session panels vs docs vs resources vs costs vs tasks vs claudefiles
     const isTerminal = mode === 'terminal';
     const isDocs = mode === 'docs';
     const isResources = mode === 'resources';
     const isCosts = mode === 'costs';
     const isTasks = mode === 'tasks';
-    this.els.sessionListPanel.hidden = isTerminal || isDocs || isResources || isCosts || isTasks;
-    this.els.detailPanel.hidden = isTerminal || isDocs || isResources || isCosts || isTasks || !this.state.selectedSession;
+    const isClaudeFiles = mode === 'claudefiles';
+    this.els.sessionListPanel.hidden = isTerminal || isDocs || isResources || isCosts || isTasks || isClaudeFiles;
+    this.els.detailPanel.hidden = isTerminal || isDocs || isResources || isCosts || isTasks || isClaudeFiles || !this.state.selectedSession;
     if (this.els.terminalGrid) {
       this.els.terminalGrid.hidden = !isTerminal;
     }
@@ -7983,6 +7921,9 @@ class CWMApp {
     if (this.els.costsPanel) {
       this.els.costsPanel.hidden = !isCosts;
     }
+    if (this.els.claudefilesPanel) {
+      this.els.claudefilesPanel.hidden = !isClaudeFiles;
+    }
     if (this.els.tasksPanel) {
       this.els.tasksPanel.hidden = !isTasks;
     }
@@ -7999,6 +7940,8 @@ class CWMApp {
       this.loadResources();
     } else if (isCosts) {
       this.loadCosts();
+    } else if (isClaudeFiles) {
+      this.loadClaudeFiles();
     } else if (isTerminal) {
       if (this._tabGroups) this.renderTerminalGroupTabs();
       // Update mobile terminal tab strip when switching to terminal view
@@ -8508,7 +8451,7 @@ class CWMApp {
      MODALS
      ═══════════════════════════════════════════════════════════ */
 
-  showConfirmModal({ title, message, confirmText = 'Confirm', confirmClass = 'btn-primary' }) {
+  showConfirmModal({ title, message, confirmText = 'Confirm', confirmClass = 'btn-primary', cancelText = 'Cancel' }) {
     return new Promise((resolve) => {
       this._modalOpen = true;
       this.modalResolve = resolve;
@@ -8516,7 +8459,7 @@ class CWMApp {
       this.els.modalBody.innerHTML = `<p>${message}</p>`;
       this.els.modalConfirmBtn.textContent = confirmText;
       this.els.modalConfirmBtn.className = `btn ${confirmClass}`;
-      this.els.modalCancelBtn.textContent = 'Cancel';
+      this.els.modalCancelBtn.textContent = cancelText;
 
       // Re-enable confirm button (may have been disabled by previous modal interaction)
       this.els.modalConfirmBtn.disabled = false;
@@ -8538,6 +8481,9 @@ class CWMApp {
       this._modalOpen = true;
       this.modalResolve = resolve;
       this.els.modalTitle.textContent = title;
+
+      // Lazily load icon bundles the first time an icon picker field is needed
+      if (fields.some(f => f.type === 'icon')) this._preloadIconBundles();
 
       const colorOptions = [
         { name: 'mauve', hex: '#cba6f7' },
@@ -9201,8 +9147,18 @@ class CWMApp {
         }
         break;
       case 'tunnel:opened':
+        if (this.state.viewMode === 'resources') this.fetchResources();
+        if (!document.getElementById('pair-mobile-overlay')?.hidden && data.port === 3456) {
+          this._pairQtId = data.id; this._pairQtUrl = data.url;
+          this._updatePairQt(); this.loadPairingCode();
+        }
+        break;
       case 'tunnel:closed':
         if (this.state.viewMode === 'resources') this.fetchResources();
+        if (!document.getElementById('pair-mobile-overlay')?.hidden && this._pairQtId === data.id) {
+          this._pairQtId = null; this._pairQtUrl = null;
+          this._updatePairQt(); this.loadPairingCode();
+        }
         break;
       case 'namedTunnel:status': {
         // Update status display if the settings panel is currently open
@@ -9359,7 +9315,7 @@ class CWMApp {
         if (supportsCost) {
           const cachedCost = this._getSessionCostCached(s.id);
           if (cachedCost !== null && cachedCost !== undefined) {
-            badges += `<span class="session-badge session-badge-cost">$${Number(cachedCost).toFixed(2)}</span>`;
+            badges += `<span class="session-badge session-badge-cost">¥${Number(cachedCost).toFixed(2)}</span>`;
           }
         } else {
           badges += `<span class="session-badge session-badge-cost-na" title="Cost not tracked for this provider">&mdash;</span>`;
@@ -9858,11 +9814,19 @@ class CWMApp {
 
     empty.hidden = true;
 
-    list.innerHTML = sessions.map(s => {
-      const isSelected = this.state.selectedSession && this.state.selectedSession.id === s.id;
-      const statusClass = `status-dot-${s.status || 'stopped'}`;
+    // ── DOM diff: patch existing nodes instead of full innerHTML replace ──
+    // Avoids destroying/recreating all session DOM nodes on every SSE event.
+    const existingById = {};
+    list.querySelectorAll('.session-item[data-id]').forEach(el => { existingById[el.dataset.id] = el; });
 
-      // Build flags badges
+    const newIds = new Set(sessions.map(s => s.id));
+    // Remove stale nodes
+    Object.keys(existingById).forEach(id => { if (!newIds.has(id)) existingById[id].remove(); });
+
+    let prevEl = null;
+    sessions.forEach(s => {
+      const isSelected = !!(this.state.selectedSession && this.state.selectedSession.id === s.id);
+      const statusClass = `status-dot-${s.status || 'stopped'}`;
       const flagBadges = [];
       if (s.bypassPermissions) flagBadges.push('<span class="status-badge" style="font-size:10px;padding:1px 6px;background:rgba(249,226,175,0.1);color:var(--yellow);">bypass</span>');
       if (s.model) {
@@ -9870,43 +9834,64 @@ class CWMApp {
         if (modelShort) flagBadges.push('<span class="status-badge" style="font-size:10px;padding:1px 6px;background:rgba(203,166,247,0.1);color:var(--mauve);">' + modelShort + '</span>');
       }
 
-      return `
-        <div class="session-item${isSelected ? ' active' : ''}" data-id="${s.id}" draggable="true">
-          <div class="session-status">
-            <span class="status-dot ${statusClass}"></span>
-          </div>
+      let el = existingById[s.id];
+      if (!el) {
+        // New session — create node
+        el = document.createElement('div');
+        el.className = 'session-item';
+        el.dataset.id = s.id;
+        el.setAttribute('draggable', 'true');
+        el.innerHTML = `
+          <div class="session-status"><span class="status-dot"></span></div>
           <div class="session-info">
-            <div class="session-name">${this.escapeHtml(s.name)} ${flagBadges.join(' ')}</div>
-            <div class="session-meta-row">
-              ${s.workingDir ? `<span class="session-dir" title="${this.escapeHtml(s.workingDir)}">${this.escapeHtml(this.truncatePath(s.workingDir))}</span>` : ''}
-              ${s.topic ? `<span class="session-topic">${this.escapeHtml(s.topic)}</span>` : ''}
-            </div>
+            <div class="session-name"></div>
+            <div class="session-meta-row"></div>
           </div>
-          <span class="session-time">${this.relativeTime(s.lastActive || s.createdAt)}</span>
-        </div>`;
-    }).join('');
+          <span class="session-time"></span>`;
 
+        // Async: git branch badge for new nodes only
+        if (s.workingDir) {
+          this.fetchGitStatus(s.workingDir).then(gitInfo => {
+            if (!gitInfo || !gitInfo.isGitRepo) return;
+            const nameEl = el.querySelector('.session-name');
+            if (!nameEl || nameEl.querySelector('.git-branch-badge')) return;
+            const badge = document.createElement('span');
+            badge.className = 'git-branch-badge' + (gitInfo.dirty ? ' dirty' : '');
+            badge.title = gitInfo.dirty ? 'Uncommitted changes' : 'Clean';
+            badge.textContent = gitInfo.branch + (gitInfo.dirty ? '*' : '');
+            nameEl.appendChild(badge);
+          });
+        }
+      }
 
-    // Re-apply schedule indicators since renderSessions() rewrites the list
-    if (this._scheduleCounts) this.applyScheduleIndicators();
+      // Patch mutable fields
+      el.classList.toggle('active', isSelected);
+      const dot = el.querySelector('.status-dot');
+      if (dot) dot.className = `status-dot ${statusClass}`;
+      const nameEl = el.querySelector('.session-name');
+      if (nameEl) {
+        // Preserve git badge if present
+        const badge = nameEl.querySelector('.git-branch-badge');
+        nameEl.innerHTML = this.escapeHtml(s.name) + ' ' + flagBadges.join(' ');
+        if (badge) nameEl.appendChild(badge);
+      }
+      const metaEl = el.querySelector('.session-meta-row');
+      if (metaEl) metaEl.innerHTML =
+        (s.workingDir ? `<span class="session-dir" title="${this.escapeHtml(s.workingDir)}">${this.escapeHtml(this.truncatePath(s.workingDir))}</span>` : '') +
+        (s.topic ? `<span class="session-topic">${this.escapeHtml(s.topic)}</span>` : '');
+      const timeEl = el.querySelector('.session-time');
+      if (timeEl) timeEl.textContent = this.relativeTime(s.lastActive || s.createdAt);
 
-    // Async: patch in git branch badges
-    const sessionItems = list.querySelectorAll('.session-item[data-id]');
-    sessionItems.forEach(el => {
-      const sid = el.dataset.id;
-      const session = sessions.find(s => s.id === sid);
-      if (!session || !session.workingDir) return;
-      this.fetchGitStatus(session.workingDir).then(gitInfo => {
-        if (!gitInfo || !gitInfo.isGitRepo) return;
-        const nameEl = el.querySelector('.session-name');
-        if (!nameEl || nameEl.querySelector('.git-branch-badge')) return;
-        const badge = document.createElement('span');
-        badge.className = 'git-branch-badge' + (gitInfo.dirty ? ' dirty' : '');
-        badge.title = gitInfo.dirty ? 'Uncommitted changes' : 'Clean';
-        badge.textContent = gitInfo.branch + (gitInfo.dirty ? '*' : '');
-        nameEl.appendChild(badge);
-      });
+      // Maintain order
+      if (prevEl) {
+        if (prevEl.nextSibling !== el) prevEl.after(el);
+      } else {
+        if (list.firstChild !== el) list.prepend(el);
+      }
+      prevEl = el;
     });
+
+    if (this._scheduleCounts) this.applyScheduleIndicators();
   }
 
   renderSessionDetail() {
@@ -10012,14 +9997,14 @@ class CWMApp {
         return;
       }
       this.els.detailCost.hidden = false;
-      this.els.detailCostTotal.textContent = '$' + data.cost.total.toFixed(2);
+      this.els.detailCostTotal.textContent = '¥' + data.cost.total.toFixed(2);
 
       // Breakdown grid
       const items = [
-        { label: 'Input', value: '$' + data.cost.input.toFixed(3) },
-        { label: 'Output', value: '$' + data.cost.output.toFixed(3) },
-        { label: 'Cache Write', value: '$' + data.cost.cacheWrite.toFixed(3) },
-        { label: 'Cache Read', value: '$' + data.cost.cacheRead.toFixed(3) },
+        { label: 'Input', value: '¥' + data.cost.input.toFixed(3) },
+        { label: 'Output', value: '¥' + data.cost.output.toFixed(3) },
+        { label: 'Cache Write', value: '¥' + data.cost.cacheWrite.toFixed(3) },
+        { label: 'Cache Read', value: '¥' + data.cost.cacheRead.toFixed(3) },
       ];
       this.els.detailCostBreakdown.innerHTML = items.map(i =>
         `<div class="cost-item"><span>${i.label}</span><span class="cost-item-value">${i.value}</span></div>`
@@ -10137,7 +10122,7 @@ class CWMApp {
   renderWorkspaceAnalytics(data) {
     if (!this.els.analyticsGrid) return;
 
-    const formatCost = (c) => c < 0.01 ? '<$0.01' : '$' + c.toFixed(2);
+    const formatCost = (c) => c < 0.01 ? '<¥0.01' : '¥' + c.toFixed(2);
     const formatTokens = (t) => {
       if (t >= 1000000) return (t / 1000000).toFixed(1) + 'M';
       if (t >= 1000) return (t / 1000).toFixed(0) + 'K';
@@ -10343,6 +10328,8 @@ class CWMApp {
   renderProviderTabs() {
     const host = this.els.sidebarProviderTabs || document.getElementById('sidebar-provider-tabs');
     if (!host) return;
+    host.innerHTML = '';
+    return;
     const enabled = (this.state.providers || []).filter(p => p && p.enabled);
     const active = this.state.activeProviderTab || 'all';
 
@@ -10643,7 +10630,7 @@ class CWMApp {
       this.state.projects = this._mergeProjectsByProvider(byProvider);
       // Plan 22-01: hydrate ad-hoc provider-settings cache from the
       // discover response so the Codex bottom status strip can render
-      // saved settings for upstream sessions that have no Myrlin store
+      // saved settings for upstream sessions that have no PocketClaude store
       // record. Shape: { codex: { <uuid>: {...} }, ... }.
       this.state.adHocProviderSettings = (data && data.adHocProviderSettings && typeof data.adHocProviderSettings === 'object')
         ? data.adHocProviderSettings
@@ -10775,13 +10762,16 @@ class CWMApp {
       // Build session sub-items
       const sessionItems = sessions.map(s => {
         const sessName = s.claudeSessionId || 'unnamed';
-        const claudeTitle = s.title || null;
+        const rawTitle = s.title || null;
+        // Filter out system-generated tag content (e.g. <local-command-caveat>...)
+        const claudeTitle = (rawTitle && !rawTitle.startsWith('<')) ? rawTitle : null;
         if (claudeTitle && !this.getProjectSessionTitle(sessName)) {
           const titles = JSON.parse(localStorage.getItem('cwm_projectSessionTitles') || '{}');
           titles[sessName] = claudeTitle;
           localStorage.setItem('cwm_projectSessionTitles', JSON.stringify(titles));
         }
-        const storedTitle = this.getProjectSessionTitle(sessName);
+        const rawStored = this.getProjectSessionTitle(sessName);
+        const storedTitle = (rawStored && !rawStored.startsWith('<')) ? rawStored : null;
         const displayName = storedTitle || claudeTitle || (sessName.length > 24 ? sessName.substring(0, 24) + '...' : sessName);
         const sessSize = s.size ? this.formatSize(s.size) : '';
         const sessTime = s.modified ? this.relativeTime(s.modified) : '';
@@ -10789,19 +10779,22 @@ class CWMApp {
         const tooltip = effectiveTitle
           ? `${effectiveTitle}\n\nSession: ${sessName}`
           : sessName;
-        return `<div class="project-session-item" draggable="true" data-session-name="${this.escapeHtml(sessName)}" data-project-path="${this.escapeHtml(p.realPath || '')}" data-project-encoded="${this.escapeHtml(encoded)}" data-provider="${projProvider}" title="${this.escapeHtml(tooltip)}">
+        const draggable = this.isMobile ? 'false' : 'true';
+        return `<div class="project-session-item" draggable="${draggable}" data-session-name="${this.escapeHtml(sessName)}" data-project-path="${this.escapeHtml(p.realPath || '')}" data-project-encoded="${this.escapeHtml(encoded)}" data-provider="${projProvider}" title="${this.escapeHtml(tooltip)}">
           <span class="project-session-name">${this.escapeHtml(displayName)}</span>
-          ${sessSize ? `<span class="project-session-size">${sessSize}</span>` : ''}
-          ${sessTime ? `<span class="project-session-time">${sessTime}</span>` : ''}
+          ${(sessSize || sessTime) ? `<span class="project-session-meta">${sessSize ? `<span class="project-session-size">${sessSize}</span>` : ''}${sessTime ? `<span class="project-session-time">${sessTime}</span>` : ''}</span>` : ''}
+          <button class="session-add-btn" title="Open session">+</button>
         </div>`;
       }).join('');
 
+      const headerDraggable = (!this.isMobile && p.dirExists) ? 'true' : 'false';
       return `<div class="project-accordion${missingClass}${hiddenClass}" data-encoded="${this.escapeHtml(encoded)}" data-path="${this.escapeHtml(p.realPath || '')}" data-provider="${projProvider}">
-        <div class="project-accordion-header" draggable="${p.dirExists ? 'true' : 'false'}">
+        <div class="project-accordion-header" draggable="${headerDraggable}">
           <span class="project-accordion-chevron">&#9654;</span>
           <span class="project-name" title="${this.escapeHtml(p.realPath || '')}">${this.escapeHtml(name)}</span>
           <span class="project-session-count">${sessions.length}</span>
           ${sizeStr ? `<span class="project-size">${sizeStr}</span>` : ''}
+          ${p.dirExists ? `<button class="project-add-btn" title="Open in terminal">+</button>` : ''}
         </div>
         <div class="project-accordion-body" hidden>
           ${sessionItems || '<div style="padding: 6px 12px 6px 28px; font-size: 11px; color: var(--overlay0);">No sessions</div>'}
@@ -11038,7 +11031,6 @@ class CWMApp {
         resumeSessionId: id,
         command: this.getProviderCliBinary(null),
       });
-      this.showToast('Opening session in terminal', 'info');
     } else {
       // Workspace or discovered project: open a new session in the project directory.
       // Plan 19-02: same v1.1 back-compat default routed through the helper.
@@ -11047,7 +11039,6 @@ class CWMApp {
         cwd: cardPath,
         command: this.getProviderCliBinary(null),
       });
-      this.showToast(`Opening ${name} in terminal`, 'info');
     }
   }
 
@@ -11181,7 +11172,6 @@ class CWMApp {
                 command: this.getProviderCliBinary(psProvider),
                 provider: psProvider,
               });
-              this.showToast('Opening session - drag to a project to save it', 'info');
             } catch (err) {
               this.showToast(err.message || 'Failed to open session', 'error');
             }
@@ -11204,7 +11194,6 @@ class CWMApp {
                 command: this.getProviderCliBinary(projProvider),
                 provider: projProvider,
               });
-              this.showToast('Opening project - drag to a project to save it', 'info');
             } catch (err) {
               this.showToast(err.message || 'Failed to open project', 'error');
             }
@@ -11809,7 +11798,7 @@ class CWMApp {
 
     // alpha.6: include `provider` in the body so the server's ad-hoc
     // fallback can persist settings for Codex Desktop panes that were
-    // right-click-opened (no Myrlin store record yet). When a store record
+    // right-click-opened (no PocketClaude store record yet). When a store record
     // exists the server ignores body.provider and uses session.provider.
     // Read the provider id from the pane's data-provider attribute (set by
     // openTerminalInPane / restored layout); fall back to the Codex id
@@ -11827,7 +11816,7 @@ class CWMApp {
         sess.providerSettings.codex = next; // gsd:provider-literal-allowed
         // Also mirror into the ad-hoc cache so the strip render path
         // (which falls back to adHocProviderSettings) sees the change
-        // even when the session has no Myrlin store record.
+        // even when the session has no PocketClaude store record.
         if (!this.state.adHocProviderSettings) this.state.adHocProviderSettings = {};
         if (!this.state.adHocProviderSettings.codex /* gsd:provider-literal-allowed */) this.state.adHocProviderSettings.codex = {}; // gsd:provider-literal-allowed
         this.state.adHocProviderSettings.codex[sessionId] = next; // gsd:provider-literal-allowed
@@ -12301,7 +12290,18 @@ class CWMApp {
     this._renderContextItems(tp.sessionName || 'Terminal', items, x, y);
   }
 
-  closeTerminalPane(slotIdx) {
+  async closeTerminalPane(slotIdx, _confirmed = false) {
+    if (!_confirmed) {
+      const tp = this.terminalPanes[slotIdx];
+      const name = (tp && tp.sessionName) ? tp.sessionName : 'this session';
+      const confirmed = await this.showConfirmModal({
+        title: '关闭会话',
+        message: '确定关闭当前会话吗？',
+        confirmText: '确定',
+        confirmClass: 'btn-danger',
+      });
+      if (!confirmed) return;
+    }
     // If our schedule popover is anchored on this pane's clock, close it.
     if (window.SchedulePopover && window.SchedulePopover.anchor) {
       const paneElForPopover = document.getElementById(`term-pane-${slotIdx}`);
@@ -12380,7 +12380,6 @@ class CWMApp {
     }
 
     if (sessionName) {
-      this.showToast(`"${sessionName}" moved to background - drag it back to reconnect`, 'info');
     }
 
     // Route through the centralised chokepoint so the sidebar indicator and
@@ -13303,12 +13302,13 @@ class CWMApp {
    */
   showMoreMenu() {
     const items = [
+      { label: 'Claude Config', icon: '&#9881;', action: () => this.setViewMode('claudefiles') },
       { label: 'Quick Switcher', icon: '&#128269;', action: () => this.openQuickSwitcher() },
-      { label: 'Discover Sessions', icon: '&#128260;', action: () => this.discoverSessions() },
       { type: 'sep' },
-      { label: 'Restart All Sessions', icon: '&#8635;', action: () => this.restartAllSessions() },
-      { type: 'sep' },
-      { label: 'Logout', icon: '&#9211;', action: () => this.logout(), danger: true },
+      { label: 'Logout', icon: '&#9211;', action: async () => {
+        const ok = await this.showConfirmModal({ title: '退出登录', message: '确认退出登录吗？<br>退出后需要使用密码重新登录', confirmText: '确认', cancelText: '取消', confirmClass: 'btn-danger' });
+        if (ok) this.logout();
+      }, danger: true },
     ];
     this.showActionSheet('', items);
   }
@@ -15577,7 +15577,6 @@ class CWMApp {
       if (choice === 'kill') {
         this.showToast(`Killed ${liveSessions.length} ${sessionWord} and closed tab`, 'success');
       } else {
-        this.showToast(`Moved ${liveSessions.length} ${sessionWord} to background — drag to reconnect`, 'info');
       }
     }
 
@@ -15945,479 +15944,93 @@ class CWMApp {
   }
 
 
+
   /* ═══════════════════════════════════════════════════════════
-     COST DASHBOARD
+     COST DASHBOARD (lazy-loaded via app-costs.js)
+     Rendering methods are injected into CWMApp.prototype on first
+     Cost tab open; they are not parsed on the critical path.
      ═══════════════════════════════════════════════════════════ */
 
   /**
-   * Load cost dashboard data from the API.
+   * Load cost dashboard data. Lazy-loads app-costs.js on first call,
+   * then delegates to _loadCostsImpl defined there.
    * @param {string} [period='week'] - Time period: day, week, month, all
    */
   async loadCosts(period) {
-    if (!period) {
-      period = this._costsPeriod || 'week';
-    }
-    this._costsPeriod = period;
-
-    // Update period selector active state
-    if (this.els.costsPeriodSelector) {
-      this.els.costsPeriodSelector.querySelectorAll('.costs-period-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.period === period);
+    if (!window.__cwmCostsLoaded) {
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'app-costs.js';
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
       });
     }
+    return this._loadCostsImpl(period);
+  }
 
-    const body = this.els.costsBody;
-    if (!body) return;
-
+  async _initPricingTable() {
+    const tbody = document.getElementById('pricing-table-body');
+    const saveBtn = document.getElementById('pricing-save-btn');
+    const addBtn = document.getElementById('pricing-add-btn');
+    const status = document.getElementById('pricing-save-status');
+    if (!tbody || tbody._cwmBound) return;
+    tbody._cwmBound = true;
     try {
-      const data = await this.api('GET', `/api/cost/dashboard?period=${period}`);
-      this.renderCostsDashboard(data);
-    } catch (err) {
-      body.innerHTML = `<div class="costs-loading">Failed to load cost data: ${err.message}</div>`;
+      const d = await this.api('GET', '/api/pricing');
+      this._renderPricingRows(tbody, d.pricing || {});
+    } catch (_) {
+      tbody.innerHTML = '<tr><td colspan="6" class="pricing-loading">加载失败</td></tr>';
     }
+    if (saveBtn) saveBtn.onclick = async () => {
+      const result = this._collectPricingFromTable(tbody);
+      try {
+        await this.api('PUT', '/api/pricing', { pricing: result });
+        if (status) { status.textContent = '✓ 已保存'; status.classList.add('saved'); setTimeout(() => { status.textContent = ''; status.classList.remove('saved'); }, 2000); }
+      } catch (_) { this.showToast('保存失败', 'error'); }
+    };
+    if (addBtn) addBtn.onclick = () => {
+      const model = prompt('模型名称（如 claude-xxx）');
+      if (!model || !model.trim()) return;
+      const cur = this._collectPricingFromTable(tbody);
+      cur[model.trim()] = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
+      this._renderPricingRows(tbody, cur);
+    };
   }
 
-  /**
-   * Render the full costs dashboard into the costs body element.
-   * @param {object} data - Dashboard data from /api/cost/dashboard
-   */
-  renderCostsDashboard(data) {
-    const body = this.els.costsBody;
-    if (!body) return;
-
-    const { summary, timeline, byModel, byWorkspace, sessions } = data;
-
-    // Phase 18-04 (COST-03): when any enabled provider is cost-unsupported
-    // (Codex today), the aggregate cards / breakdowns disclose "(Claude only)"
-    // so users understand the totals exclude Codex traffic rather than
-    // assuming Codex usage was zero. Computed once from state.providers.
-    const providers = this.state.providers || [];
-    const claudeOnly = Array.isArray(providers)
-      && providers.some(p => p && p.enabled && p.supportsCost === false);
-    const claudeOnlySuffix = claudeOnly ? ' (Claude only)' : '';
-
-    // Format currency helper
-    const fmtCost = (v) => {
-      if (v >= 100) return '$' + v.toFixed(0);
-      if (v >= 10) return '$' + v.toFixed(1);
-      if (v >= 1) return '$' + v.toFixed(2);
-      return '$' + v.toFixed(3);
-    };
-
-    // Format token count helper
-    const fmtTokens = (v) => {
-      if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + 'M';
-      if (v >= 1_000) return (v / 1_000).toFixed(0) + 'K';
-      return v.toString();
-    };
-
-    // Friendly model name helper
-    const fmtModel = (m) => {
-      if (m.includes('opus-4-6')) return 'Opus 4.6';
-      if (m.includes('opus-4-5')) return 'Opus 4.5';
-      if (m.includes('opus-4-1')) return 'Opus 4.1';
-      if (m.includes('opus-4-0') || m.includes('opus-4-2')) return 'Opus 4';
-      if (m.includes('sonnet-4-5')) return 'Sonnet 4.5';
-      if (m.includes('sonnet-4-0') || m.includes('sonnet-4-2')) return 'Sonnet 4';
-      if (m.includes('3-7-sonnet')) return 'Sonnet 3.7';
-      if (m.includes('haiku-4-5')) return 'Haiku 4.5';
-      if (m.includes('3-5-haiku')) return 'Haiku 3.5';
-      if (m.includes('3-haiku')) return 'Haiku 3';
-      return m.replace('claude-', '');
-    };
-
-    // Color palette for breakdown bars (Catppuccin accent colors)
-    const barColors = ['var(--green)', 'var(--blue)', 'var(--mauve)', 'var(--peach)', 'var(--red)', 'var(--yellow)', 'var(--teal)', 'var(--pink)'];
-
-    let html = '';
-
-    // ── Summary Cards ──
-    const totalTokenCount = (summary.totalTokens.input || 0) + (summary.totalTokens.output || 0) +
-      (summary.totalTokens.cacheWrite || 0) + (summary.totalTokens.cacheRead || 0);
-    html += `<div class="costs-summary">
-      <div class="costs-card">
-        <div class="costs-card-label">Total Cost${claudeOnlySuffix}</div>
-        <div class="costs-card-value green">${fmtCost(summary.totalCost)}</div>
-        <div class="costs-card-sub">${fmtTokens(totalTokenCount)} tokens</div>
-      </div>
-      <div class="costs-card">
-        <div class="costs-card-label">${this.escapeHtml(summary.periodLabel)}${claudeOnlySuffix}</div>
-        <div class="costs-card-value blue">${fmtCost(summary.periodCost)}</div>
-        <div class="costs-card-sub">${summary.messageCount} messages</div>
-      </div>
-      <div class="costs-card">
-        <div class="costs-card-label">Avg / Message</div>
-        <div class="costs-card-value mauve">${fmtCost(summary.avgCostPerMessage)}</div>
-        <div class="costs-card-sub">across all sessions</div>
-      </div>
-      <div class="costs-card">
-        <div class="costs-card-label">Cache Savings</div>
-        <div class="costs-card-value peach">${fmtCost(summary.cacheSavings)}</div>
-        <div class="costs-card-sub">${fmtTokens(summary.totalTokens.cacheRead || 0)} read hits</div>
-      </div>
-    </div>`;
-
-    // ── Timeline Chart ──
-    html += `<div class="costs-chart-section">
-      <h3 class="costs-chart-title">Cost Over Time</h3>
-      <div class="costs-chart-container" id="costs-chart-container">
-        ${timeline.length > 1
-          ? '<div class="costs-chart-tooltip" id="costs-chart-tooltip"><div class="costs-chart-tooltip-date"></div><div class="costs-chart-tooltip-value"></div></div>'
-          : '<div class="costs-chart-empty">Not enough data for timeline</div>'}
-      </div>
-    </div>`;
-
-    // ── Breakdown: By Model + By Workspace ──
-    html += '<div class="costs-breakdown">';
-
-    // Phase 18-04 (COST-03): inline disclosure note above the breakdowns so
-    // the "(Claude only)" suffix on the summary cards is not the only signal.
-    // The byModel and byWorkspace data is Claude-only by nature today (the
-    // cost worker walks Claude JSONL transcripts) so a one-line note is
-    // sufficient; full Codex cost tracking is v1.3 scope.
-    if (claudeOnly) {
-      html += '<div class="costs-note" style="grid-column: 1 / -1; font-size: 12px; color: var(--text-tertiary); margin-bottom: 4px;">Codex cost tracking not yet supported; aggregates reflect Claude usage only.</div>';
-    }
-
-    // By Model
-    html += '<div class="costs-breakdown-card"><h3 class="costs-breakdown-title">By Model</h3>';
-    if (byModel.length === 0) {
-      html += '<div class="costs-breakdown-empty">No model data</div>';
-    } else {
-      const maxModelPct = Math.max(...byModel.map(m => m.pct), 1);
-      byModel.forEach((m, i) => {
-        const barW = Math.max(2, (m.pct / maxModelPct) * 100);
-        html += `<div class="costs-breakdown-item">
-          <span class="costs-breakdown-label">${fmtModel(m.model)}</span>
-          <div class="costs-breakdown-bar-track">
-            <div class="costs-breakdown-bar" style="width:${barW}%;background:${barColors[i % barColors.length]}"></div>
-          </div>
-          <span class="costs-breakdown-value">${fmtCost(m.cost)}</span>
-        </div>`;
-      });
-    }
-    html += '</div>';
-
-    // By Workspace
-    html += '<div class="costs-breakdown-card"><h3 class="costs-breakdown-title">By Project</h3>';
-    if (byWorkspace.length === 0) {
-      html += '<div class="costs-breakdown-empty">No project data</div>';
-    } else {
-      const maxWsPct = Math.max(...byWorkspace.map(w => w.pct), 1);
-      byWorkspace.forEach((w, i) => {
-        const barW = Math.max(2, (w.pct / maxWsPct) * 100);
-        html += `<div class="costs-breakdown-item">
-          <span class="costs-breakdown-label" title="${this.escapeHtml(w.name)}">${this.escapeHtml(w.name)}</span>
-          <div class="costs-breakdown-bar-track">
-            <div class="costs-breakdown-bar" style="width:${barW}%;background:${barColors[i % barColors.length]}"></div>
-          </div>
-          <span class="costs-breakdown-value">${fmtCost(w.cost)}</span>
-        </div>`;
-      });
-    }
-    html += '</div></div>';
-
-    // ── Session Cost Table ──
-    html += `<div class="costs-sessions-section">
-      <div class="costs-sessions-header">
-        <h3 class="costs-sessions-title">Sessions</h3>
-        <input type="text" class="costs-sessions-search" id="costs-sessions-search" placeholder="Filter sessions..." />
-      </div>`;
-
-    if (sessions.length === 0) {
-      html += '<div class="costs-sessions-empty">No session cost data available</div>';
-    } else {
-      html += `<table class="costs-sessions-table">
-        <thead><tr>
-          <th data-sort="name">Name</th>
-          <th data-sort="workspace">Project</th>
-          <th data-sort="cost" class="sort-active">Cost</th>
-          <th data-sort="messages">Msgs</th>
-          <th data-sort="model">Model</th>
-        </tr></thead>
-        <tbody id="costs-sessions-tbody">`;
-      for (const s of sessions.slice(0, 50)) {
-        // Phase 18-04 (COST-02/03): per-row em-dash for cost-unsupported
-        // providers. data-provider rides the row so per-provider styling
-        // can be added without re-render. The provider field is populated
-        // server-side by /api/cost/dashboard (Phase 18-04 server change).
-        const rowLacksCost = this._sessionProviderLacksCost(s);
-        const rowProvider = this.escapeHtml(s.provider || 'claude'); /* gsd:provider-literal-allowed */
-        const costCell = rowLacksCost
-          ? `<td class="cost-cell cost-cell-na" title="Cost not tracked for this provider">&mdash;</td>`
-          : `<td class="cost-cell">${fmtCost(s.cost)}</td>`;
-        html += `<tr data-session-id="${s.id}" data-provider="${rowProvider}" class="costs-session-row">
-          <td class="name-cell" title="${this.escapeHtml(s.name)}">${this.escapeHtml(s.name)}</td>
-          <td class="workspace-cell" title="${this.escapeHtml(s.workspaceName)}">${this.escapeHtml(s.workspaceName)}</td>
-          ${costCell}
-          <td>${s.messageCount}</td>
-          <td class="model-cell">${fmtModel(s.model)}</td>
-        </tr>`;
-      }
-      html += '</tbody></table>';
-    }
-    html += '</div>';
-
-    body.innerHTML = html;
-
-    // ── Render SVG chart if we have timeline data ──
-    if (timeline.length > 1) {
-      this.renderCostChart(timeline);
-    }
-
-    // ── Wire up session search filter ──
-    const searchInput = document.getElementById('costs-sessions-search');
-    const tbody = document.getElementById('costs-sessions-tbody');
-    if (searchInput && tbody) {
-      searchInput.addEventListener('input', () => {
-        const q = searchInput.value.toLowerCase();
-        tbody.querySelectorAll('.costs-session-row').forEach(row => {
-          const name = (row.querySelector('.name-cell')?.textContent || '').toLowerCase();
-          const ws = (row.querySelector('.workspace-cell')?.textContent || '').toLowerCase();
-          row.hidden = q && !name.includes(q) && !ws.includes(q);
-        });
-      });
-    }
-
-    // ── Wire up table sorting ──
-    const table = body.querySelector('.costs-sessions-table');
-    if (table && tbody) {
-      this._costsSortCol = 'cost';
-      this._costsSortAsc = false;
-      this._costsSessionsData = sessions;
-
-      table.querySelectorAll('th[data-sort]').forEach(th => {
-        th.addEventListener('click', () => {
-          const col = th.dataset.sort;
-          if (this._costsSortCol === col) {
-            this._costsSortAsc = !this._costsSortAsc;
-          } else {
-            this._costsSortCol = col;
-            this._costsSortAsc = col === 'name' || col === 'workspace'; // alpha default asc
-          }
-          // Update header styling
-          table.querySelectorAll('th').forEach(h => {
-            h.classList.remove('sort-active', 'sort-asc');
-          });
-          th.classList.add('sort-active');
-          if (this._costsSortAsc) th.classList.add('sort-asc');
-
-          // Sort and re-render rows
-          this._sortCostsTable(tbody);
-        });
-      });
-    }
-
-    // ── Wire up row click to navigate to session ──
-    if (tbody) {
-      tbody.querySelectorAll('.costs-session-row').forEach(row => {
-        row.style.cursor = 'pointer';
-        row.addEventListener('click', () => {
-          const sid = row.dataset.sessionId;
-          if (sid) {
-            this.state.selectedSession = sid;
-            this.setViewMode('workspace');
-            this.selectSession(sid);
-          }
-        });
-      });
-    }
-  }
-
-  /**
-   * Sort the costs session table body by current sort column/direction.
-   * @param {HTMLElement} tbody - Table body element
-   */
-  _sortCostsTable(tbody) {
-    const data = this._costsSessionsData;
-    if (!data) return;
-
-    const col = this._costsSortCol;
-    const asc = this._costsSortAsc;
-
-    const sorted = [...data].sort((a, b) => {
-      let va, vb;
-      switch (col) {
-        case 'name': va = (a.name || '').toLowerCase(); vb = (b.name || '').toLowerCase(); break;
-        case 'workspace': va = (a.workspaceName || '').toLowerCase(); vb = (b.workspaceName || '').toLowerCase(); break;
-        case 'cost': va = a.cost; vb = b.cost; break;
-        case 'messages': va = a.messageCount; vb = b.messageCount; break;
-        case 'model': va = a.model || ''; vb = b.model || ''; break;
-        default: return 0;
-      }
-      if (va < vb) return asc ? -1 : 1;
-      if (va > vb) return asc ? 1 : -1;
-      return 0;
-    });
-
-    const fmtCost = (v) => {
-      if (v >= 100) return '$' + v.toFixed(0);
-      if (v >= 10) return '$' + v.toFixed(1);
-      if (v >= 1) return '$' + v.toFixed(2);
-      return '$' + v.toFixed(3);
-    };
-    const fmtModel = (m) => {
-      if (m.includes('opus-4-6')) return 'Opus 4.6';
-      if (m.includes('opus-4-5')) return 'Opus 4.5';
-      if (m.includes('opus-4-1')) return 'Opus 4.1';
-      if (m.includes('opus-4-0') || m.includes('opus-4-2')) return 'Opus 4';
-      if (m.includes('sonnet-4-5')) return 'Sonnet 4.5';
-      if (m.includes('sonnet-4-0') || m.includes('sonnet-4-2')) return 'Sonnet 4';
-      if (m.includes('3-7-sonnet')) return 'Sonnet 3.7';
-      if (m.includes('haiku-4-5')) return 'Haiku 4.5';
-      if (m.includes('3-5-haiku')) return 'Haiku 3.5';
-      if (m.includes('3-haiku')) return 'Haiku 3';
-      return m.replace('claude-', '');
-    };
-
-    let rowsHtml = '';
-    for (const s of sorted.slice(0, 50)) {
-      // Phase 18-04 (COST-02/03): mirror the initial-render's em-dash
-      // logic on every sort re-render so the disclosure does not drop
-      // when the user clicks a column header.
-      const rowLacksCost = this._sessionProviderLacksCost(s);
-      const rowProvider = this.escapeHtml(s.provider || 'claude'); /* gsd:provider-literal-allowed */
-      const costCell = rowLacksCost
-        ? `<td class="cost-cell cost-cell-na" title="Cost not tracked for this provider">&mdash;</td>`
-        : `<td class="cost-cell">${fmtCost(s.cost)}</td>`;
-      rowsHtml += `<tr data-session-id="${s.id}" data-provider="${rowProvider}" class="costs-session-row" style="cursor:pointer">
-        <td class="name-cell" title="${this.escapeHtml(s.name)}">${this.escapeHtml(s.name)}</td>
-        <td class="workspace-cell" title="${this.escapeHtml(s.workspaceName)}">${this.escapeHtml(s.workspaceName)}</td>
-        ${costCell}
-        <td>${s.messageCount}</td>
-        <td class="model-cell">${fmtModel(s.model)}</td>
-      </tr>`;
-    }
-    tbody.innerHTML = rowsHtml;
-
-    // Re-wire row clicks
-    tbody.querySelectorAll('.costs-session-row').forEach(row => {
-      row.addEventListener('click', () => {
-        const sid = row.dataset.sessionId;
-        if (sid) {
-          this.state.selectedSession = sid;
-          this.setViewMode('workspace');
-          this.selectSession(sid);
-        }
-      });
+  _renderPricingRows(tbody, pricing) {
+    tbody.innerHTML = Object.entries(pricing).map(([model, p]) => `
+      <tr data-model="${this.escapeHtml(model)}">
+        <td class="pricing-model-cell" title="${this.escapeHtml(model)}">${this.escapeHtml(model)}</td>
+        <td><input type="number" step="0.01" value="${p.input}" class="pricing-input" /></td>
+        <td><input type="number" step="0.01" value="${p.output}" class="pricing-input" /></td>
+        <td><input type="number" step="0.01" value="${p.cacheWrite}" class="pricing-input" /></td>
+        <td><input type="number" step="0.01" value="${p.cacheRead}" class="pricing-input" /></td>
+        <td><button class="btn btn-ghost btn-sm pricing-del-btn" data-model="${this.escapeHtml(model)}">删除</button></td>
+      </tr>`).join('');
+    tbody.querySelectorAll('.pricing-del-btn').forEach(btn => {
+      btn.onclick = () => {
+        const cur = this._collectPricingFromTable(tbody);
+        delete cur[btn.dataset.model];
+        this._renderPricingRows(tbody, cur);
+      };
     });
   }
 
-  /**
-   * Render an SVG line chart for cost timeline data.
-   * Pure SVG - no chart library needed.
-   * @param {Array<{date, cost, tokens, messages}>} timeline - Daily cost data
-   */
-  renderCostChart(timeline) {
-    const container = document.getElementById('costs-chart-container');
-    if (!container || timeline.length < 2) return;
-
-    const tooltip = document.getElementById('costs-chart-tooltip');
-
-    // Chart dimensions (SVG viewBox coordinates)
-    const W = 600, H = 180;
-    const padL = 50, padR = 15, padT = 15, padB = 30;
-    const chartW = W - padL - padR;
-    const chartH = H - padT - padB;
-
-    const maxCost = Math.max(...timeline.map(d => d.cost), 0.01);
-    const n = timeline.length;
-
-    // Map data to SVG coordinates
-    const points = timeline.map((d, i) => ({
-      x: padL + (i / (n - 1)) * chartW,
-      y: padT + chartH - (d.cost / maxCost) * chartH,
-      date: d.date,
-      cost: d.cost,
-      messages: d.messages || 0,
-    }));
-
-    // Build SVG
-    let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
-
-    // Y-axis grid lines + labels (4 lines)
-    for (let i = 0; i <= 4; i++) {
-      const y = padT + (i / 4) * chartH;
-      const val = maxCost * (1 - i / 4);
-      svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" class="chart-grid"/>`;
-      svg += `<text x="${padL - 6}" y="${y + 3}" class="chart-label chart-label-y">$${val >= 1 ? val.toFixed(1) : val.toFixed(2)}</text>`;
-    }
-
-    // Area fill polygon
-    const areaPoints = points.map(p => `${p.x},${p.y}`).join(' ');
-    svg += `<polygon class="chart-area" points="${points[0].x},${padT + chartH} ${areaPoints} ${points[n - 1].x},${padT + chartH}"/>`;
-
-    // Line
-    svg += `<polyline class="chart-line" points="${areaPoints}"/>`;
-
-    // Data dots
-    points.forEach((p, i) => {
-      svg += `<circle class="chart-dot" cx="${p.x}" cy="${p.y}" r="3" data-idx="${i}"/>`;
+  _collectPricingFromTable(tbody) {
+    const result = {};
+    tbody.querySelectorAll('tr[data-model]').forEach(row => {
+      const inputs = row.querySelectorAll('input');
+      result[row.dataset.model] = {
+        input: parseFloat(inputs[0].value) || 0,
+        output: parseFloat(inputs[1].value) || 0,
+        cacheWrite: parseFloat(inputs[2].value) || 0,
+        cacheRead: parseFloat(inputs[3].value) || 0,
+      };
     });
-
-    // X-axis labels (show up to 7 labels, evenly spaced)
-    const labelCount = Math.min(7, n);
-    const labelStep = Math.max(1, Math.floor((n - 1) / (labelCount - 1)));
-    for (let i = 0; i < n; i += labelStep) {
-      const p = points[i];
-      // Format date as Mon DD
-      const dateObj = new Date(p.date + 'T00:00:00');
-      const label = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      svg += `<text x="${p.x}" y="${H - 5}" class="chart-label" text-anchor="middle">${label}</text>`;
-    }
-    // Always show last label if not already shown
-    if ((n - 1) % labelStep !== 0) {
-      const p = points[n - 1];
-      const dateObj = new Date(p.date + 'T00:00:00');
-      const label = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      svg += `<text x="${p.x}" y="${H - 5}" class="chart-label" text-anchor="middle">${label}</text>`;
-    }
-
-    svg += '</svg>';
-
-    // Insert SVG before tooltip
-    if (tooltip) {
-      const svgWrapper = document.createElement('div');
-      svgWrapper.innerHTML = svg;
-      container.insertBefore(svgWrapper.firstChild, tooltip);
-    } else {
-      container.innerHTML = svg;
-    }
-
-    // Tooltip hover interaction
-    if (tooltip) {
-      container.querySelectorAll('.chart-dot').forEach(dot => {
-        dot.addEventListener('mouseenter', (e) => {
-          const idx = parseInt(e.target.dataset.idx);
-          const p = points[idx];
-          if (!p) return;
-
-          const dateObj = new Date(p.date + 'T00:00:00');
-          const dateStr = dateObj.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-
-          tooltip.querySelector('.costs-chart-tooltip-date').textContent = dateStr;
-          tooltip.querySelector('.costs-chart-tooltip-value').textContent =
-            `$${p.cost >= 1 ? p.cost.toFixed(2) : p.cost.toFixed(3)} · ${p.messages} msgs`;
-
-          // Position tooltip near the dot
-          const rect = container.getBoundingClientRect();
-          const dotRect = e.target.getBoundingClientRect();
-          tooltip.style.left = (dotRect.left - rect.left - 40) + 'px';
-          tooltip.style.top = (dotRect.top - rect.top - 45) + 'px';
-          tooltip.classList.add('visible');
-        });
-
-        dot.addEventListener('mouseleave', () => {
-          tooltip.classList.remove('visible');
-        });
-      });
-    }
+    return result;
   }
 
-
-  /* ═══════════════════════════════════════════════════════════
-     PHASE 7: RESOURCE MONITORING
-     ═══════════════════════════════════════════════════════════ */
 
   async loadResources() {
     // Start auto-refresh polling
@@ -16427,6 +16040,148 @@ class CWMApp {
     }, 10000);
 
     await this.fetchResources();
+  }
+
+  // ─── CC Files ─────────────────────────────────────────────────────────────
+
+  async loadClaudeFiles(dir) {
+    const list = this.els.claudefilesList;
+    if (!list) return;
+    this._cfCurrentDir = dir || null;
+
+    // Clear search when navigating
+    if (this.els.cfSearchInput) this.els.cfSearchInput.value = '';
+
+    // Update breadcrumb
+    if (this.els.claudefilesBreadcrumb) {
+      this.els.claudefilesBreadcrumb.textContent = dir
+        ? '~/.claude/' + dir.split('/.claude/')[1]
+        : '~/.claude';
+    }
+
+    list.innerHTML = '<div class="claudefiles-loading">Loading…</div>';
+    try {
+      const qs = dir ? '?dir=' + encodeURIComponent(dir) : '';
+      const data = await this.api('GET', '/api/claudefiles' + qs);
+      this._cfRoot = data.root;
+      this._cfAllItems = data.items || [];
+      this.renderClaudeFilesList(this._cfAllItems, dir);
+
+      // Wire up search (replace listener each time to avoid stale dir closure)
+      if (this.els.cfSearchInput) {
+        this.els.cfSearchInput.oninput = () => {
+          const q = this.els.cfSearchInput.value.trim().toLowerCase();
+          const filtered = q ? this._cfAllItems.filter(i => i.name.toLowerCase().includes(q)) : this._cfAllItems;
+          this._renderCfItems(filtered, list);
+        };
+      }
+    } catch (err) {
+      list.innerHTML = `<div class="claudefiles-error">Failed to load: ${this.escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  renderClaudeFilesList(items, dir) {
+    const list = this.els.claudefilesList;
+    if (!list) return;
+
+    // Persistent nav bar: path label at root, orange ← Back button inside subdirs
+    const navBar = dir
+      ? `<div class="cf-nav-bar" id="cf-back-row">
+           <svg class="cf-back-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9 11L4 7l5-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+           <span class="cf-nav-back">Back</span>
+         </div>`
+      : `<div class="cf-nav-bar cf-nav-root">~/.claude</div>`;
+
+    list.innerHTML = navBar;
+
+    const backEl = list.querySelector('#cf-back-row');
+    if (backEl) {
+      backEl.addEventListener('click', () => {
+        const parent = (dir || '').split('/').slice(0, -1).join('/');
+        this.loadClaudeFiles(parent === (this._cfRoot || '') ? null : parent);
+      });
+    }
+
+    this._renderCfItems(items, list);
+  }
+
+  _renderCfItems(items, list) {
+    // Remove existing file rows (keep nav bar at top)
+    list.querySelectorAll('.cf-item, .claudefiles-empty').forEach(el => el.remove());
+
+    if (!items || !items.length) {
+      list.insertAdjacentHTML('beforeend', '<div class="claudefiles-empty">No files</div>');
+      return;
+    }
+
+    const rows = items.map(item => {
+      const isDir = item.type === 'dir';
+      const icon = isDir
+        ? '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1 3.5A1.5 1.5 0 012.5 2h3l1.5 2H12a1 1 0 011 1v6a1 1 0 01-1 1H2a1 1 0 01-1-1V3.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>'
+        : '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 2a1 1 0 011-1h6l3 3v8a1 1 0 01-1 1H3a1 1 0 01-1-1V2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M4.5 6h5M4.5 8h5M4.5 10h3" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg>';
+      const meta = isDir
+        ? `<span class="cf-meta">${item.count} items</span>`
+        : `<span class="cf-meta">${this._cfFormatSize(item.size)}</span>`;
+      return `<div class="cf-item cf-${item.type}" data-path="${this.escapeHtml(item.path)}" data-name="${this.escapeHtml(item.name)}">
+        <span class="cf-icon">${icon}</span>
+        <span class="cf-name">${this.escapeHtml(item.name)}</span>
+        ${meta}
+      </div>`;
+    }).join('');
+
+    list.insertAdjacentHTML('beforeend', rows);
+
+    list.querySelectorAll('.cf-item').forEach(el => {
+      el.addEventListener('click', () => {
+        const p = el.dataset.path;
+        if (el.classList.contains('cf-dir')) {
+          this.loadClaudeFiles(p);
+        } else {
+          list.querySelectorAll('.cf-item').forEach(i => i.classList.remove('cf-selected'));
+          el.classList.add('cf-selected');
+          this.openClaudeFile(p, el.dataset.name);
+        }
+      });
+    });
+  }
+
+  async openClaudeFile(filePath, fileName) {
+    const viewer = this.els.claudefilesViewer;
+    const content = this.els.claudefilesContent;
+    const title = this.els.claudefilesViewerTitle;
+    if (!viewer || !content) return;
+
+    if (title) title.textContent = fileName || filePath.split('/').pop();
+    content.textContent = 'Loading…';
+    viewer.hidden = false;
+
+    // On mobile, scroll to viewer
+    if (this.isMobile) {
+      setTimeout(() => viewer.scrollIntoView({ behavior: 'smooth' }), 50);
+    }
+
+    // Wire up close button
+    if (this.els.claudefilesViewerClose) {
+      this.els.claudefilesViewerClose.onclick = () => {
+        viewer.hidden = true;
+        const list = this.els.claudefilesList;
+        if (list) list.querySelectorAll('.cf-item').forEach(i => i.classList.remove('cf-selected'));
+      };
+    }
+
+    try {
+      const data = await this.api('GET', '/api/claudefiles/read?path=' + encodeURIComponent(filePath));
+      content.textContent = data.content + (data.truncated ? '\n\n[... file truncated at 50 KB ...]' : '');
+    } catch (err) {
+      content.textContent = 'Error: ' + err.message;
+    }
+  }
+
+  _cfFormatSize(bytes) {
+    if (!bytes) return '';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1024 / 1024).toFixed(1) + ' MB';
   }
 
   async refreshResources() {
@@ -16750,7 +16505,6 @@ class CWMApp {
         const ptyId = btn.dataset.ptyId;
         try {
           await this.api('POST', `/api/pty/${encodeURIComponent(ptyId)}/kill`);
-          this.showToast('Session closed', 'success');
           setTimeout(() => this.fetchResources(), 500);
         } catch (err) {
           this.showToast(err.message || 'Failed to close session', 'error');
@@ -16821,7 +16575,7 @@ class CWMApp {
       if (t >= 1000) return (t / 1000).toFixed(0) + 'K';
       return t.toString();
     };
-    const formatCost = (c) => c < 0.01 ? '<$0.01' : '$' + c.toFixed(2);
+    const formatCost = (c) => c < 0.01 ? '<¥0.01' : '¥' + c.toFixed(2);
 
     let html = `<div class="resources-section-title">
       Token Quota
@@ -18150,7 +17904,7 @@ class CWMApp {
 
     for (const [sid, entry] of Object.entries(costs)) {
       if (!entry.cost && entry.cost !== 0) continue;
-      const costText = '$' + Number(entry.cost).toFixed(2);
+      const costText = '¥' + Number(entry.cost).toFixed(2);
 
       // Find the session element in the sidebar
       const sessionEl = list.querySelector(`[data-session-id="${sid}"]`);
@@ -19547,6 +19301,18 @@ class CWMApp {
     if (qrTab) qrTab.hidden = false;
     if (devicesTab) devicesTab.hidden = true;
 
+    // Check for active Quick Tunnel
+    this._pairQtId = null;
+    this._pairQtUrl = null;
+    try {
+      const d = await this.api('GET', '/api/tunnels');
+      const t = (d.tunnels || []).find(t => t.port === 3456 && t.url);
+      if (t) { this._pairQtId = t.id; this._pairQtUrl = t.url; }
+    } catch (_) {}
+    this._updatePairQt();
+    const qtBtn = document.getElementById('pair-qt-btn');
+    if (qtBtn) qtBtn.onclick = () => this._togglePairQt();
+
     // Load QR code
     await this.loadPairingCode();
 
@@ -19580,6 +19346,48 @@ class CWMApp {
     }
   }
 
+  _updatePairQt() {
+    const desc = document.getElementById('pair-qt-status');
+    const btn = document.getElementById('pair-qt-btn');
+    if (!desc || !btn) return;
+    if (this._pairQtUrl) {
+      desc.textContent = this._pairQtUrl;
+      desc.title = this._pairQtUrl;
+      desc.classList.add('is-active');
+      btn.textContent = '停止';
+      btn.disabled = false;
+    } else {
+      desc.textContent = '若手机与电脑不在同一局域网（如使用移动数据），请先启动隧道，再扫描二维码';
+      desc.title = '';
+      desc.classList.remove('is-active');
+      btn.textContent = '启动';
+      btn.disabled = false;
+    }
+  }
+
+  async _togglePairQt() {
+    const btn = document.getElementById('pair-qt-btn');
+    if (this._pairQtId) {
+      await this.api('DELETE', '/api/tunnels/' + this._pairQtId).catch(() => {});
+      this._pairQtId = null;
+      this._pairQtUrl = null;
+      this._updatePairQt();
+      await this.loadPairingCode();
+    } else {
+      if (btn) { btn.textContent = '启动中…'; btn.disabled = true; }
+      try {
+        const d = await this.api('POST', '/api/tunnels', { port: 3456, label: 'PocketClaude Quick Tunnel' });
+        this._pairQtId = d.id;
+        this._pairQtUrl = d.url;
+        this._updatePairQt();
+        await this.loadPairingCode();
+      } catch (_) {
+        this.showToast('启动隧道失败', 'error');
+        this._updatePairQt();
+      }
+    }
+  }
+
   /**
    * Fetch a pairing code from the server and render the QR code SVG.
    * Also displays detected connection URLs below the QR code.
@@ -19590,7 +19398,8 @@ class CWMApp {
     if (!container) return;
 
     try {
-      const res = await this.api('GET', '/api/auth/pairing-code');
+      const qtQs = this._pairQtUrl ? '?url=' + encodeURIComponent(this._pairQtUrl) : '';
+      const res = await this.api('GET', '/api/auth/pairing-code' + qtQs);
 
       // Generate QR SVG using the bundled qrcode library
       const textColor = getComputedStyle(document.documentElement)
@@ -19650,6 +19459,12 @@ class CWMApp {
       // Store expiry for countdown
       this._pairExpiresAt = res.expiresAt ? new Date(res.expiresAt) : null;
       this._startPairCountdown();
+
+      // Lock body min-height after QR renders so switching tabs doesn't shrink the modal
+      requestAnimationFrame(() => {
+        const body = document.querySelector('.pair-modal-body');
+        if (body) body.style.minHeight = body.scrollHeight + 'px';
+      });
 
     } catch (err) {
       container.innerHTML = `<div class="pair-qr-placeholder" style="color: var(--red);">

@@ -1,6 +1,6 @@
 # costs.yaml - Verifies the Costs tab renders with dashboard elements.
 # Checks for cost total, chart area, and period selector.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: true

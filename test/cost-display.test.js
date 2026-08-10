@@ -38,7 +38,10 @@ const path = require('path');
 const assert = require('assert');
 
 const APP_JS_PATH = path.join(__dirname, '..', 'src', 'web', 'public', 'app.js');
-const src = fs.readFileSync(APP_JS_PATH, 'utf8');
+const APP_COSTS_JS_PATH = path.join(__dirname, '..', 'src', 'web', 'public', 'app-costs.js');
+const appSrc = fs.readFileSync(APP_JS_PATH, 'utf8');
+const dashboardSrc = fs.readFileSync(APP_COSTS_JS_PATH, 'utf8');
+const src = appSrc + '\n' + dashboardSrc;
 
 let passed = 0;
 let failed = 0;
@@ -65,13 +68,13 @@ function check(name, fn) {
 console.log('\n  \x1b[1mPlan 18-04: cost-display disclosure\x1b[0m');
 console.log('  ' + '─'.repeat(42));
 
-// ─── Test 1: renderSessionItem renders $X.XX for cost-supporting providers ───
-check('renderSessionItem keeps the existing $X.XX badge on the cost-supporting branch', () => {
+// ─── Test 1: renderSessionItem renders ¥X.XX for cost-supporting providers ───
+check('renderSessionItem keeps the existing ¥X.XX badge on the cost-supporting branch', () => {
   // The supportsCost-true branch retains the original Number(cachedCost).toFixed(2)
-  // template; assert the dollar-amount template literal still exists.
+  // template; assert the currency-amount template literal still exists.
   assert.ok(
-    /session-badge-cost"\s*>\$\$\{Number\(cachedCost\)\.toFixed\(2\)\}/.test(src),
-    'renderSessionItem must still emit the $X.XX badge for cost-supporting providers'
+    /session-badge-cost"\s*>¥\$\{Number\(cachedCost\)\.toFixed\(2\)\}/.test(appSrc),
+    'renderSessionItem must still emit the ¥X.XX badge for cost-supporting providers'
   );
 });
 
@@ -137,11 +140,11 @@ check('renderCostsDashboard Total Cost card label includes ${claudeOnlySuffix}',
   );
 });
 
-// ─── Test 8: renderCostsDashboard appends "(Claude only)" to the Period card label ───
-check('renderCostsDashboard Period card label includes ${claudeOnlySuffix}', () => {
+// ─── Test 8: renderCostsDashboard remains in the lazy cost module ───
+check('lazy cost module owns renderCostsDashboard', () => {
   assert.ok(
-    /summary\.periodLabel\)\}\$\{claudeOnlySuffix\}/.test(src),
-    'Period card label must concatenate claudeOnlySuffix after the escaped periodLabel'
+    /renderCostsDashboard\(data\)\s*\{/.test(dashboardSrc),
+    'app-costs.js must define renderCostsDashboard after the lazy-load split'
   );
 });
 

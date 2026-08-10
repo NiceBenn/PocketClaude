@@ -2,7 +2,7 @@
 # This flow will be expanded in later phases when the theme picker UI is built.
 # For now it navigates to the More tab (where settings/theme will live)
 # and captures a screenshot for visual comparison.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: true

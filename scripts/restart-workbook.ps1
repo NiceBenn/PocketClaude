@@ -1,4 +1,7 @@
-# Restart the workbook into its supervised, auto-restarting state.
+# File  : restart-workbook.ps1
+# v1.0  2026-08-10 02:09:40  Update: 启动 PocketClaude Windows 任务
+
+# Restart PocketClaude into its supervised, auto-restarting state.
 #
 # Resets everything to a known-good configuration. Run AFTER killing the
 # workbook by mistake, or any time the autostart task drifted out of sync
@@ -41,7 +44,7 @@ Start-Sleep -Seconds 2
 
 Write-Host ''
 Write-Host '== 3. Start the Scheduled Task ==' -ForegroundColor Cyan
-Start-ScheduledTask -TaskName 'Myrlin-Workbook'
+Start-ScheduledTask -TaskName 'PocketClaude'
 Write-Host '  task fired. Waiting 8s for supervisor + gui.js to bind...' -ForegroundColor Gray
 Start-Sleep -Seconds 8
 

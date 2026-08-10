@@ -10,13 +10,13 @@
  */
 
 import React, { createContext, useContext, useMemo } from 'react';
-import type { MyrlinTheme, ThemeId } from '../theme/types';
+import type { PocketClaudeTheme, ThemeId } from '../theme/types';
 import { useThemeStore } from '../stores/theme-store';
 
 /** Theme context value shape */
 interface ThemeContextValue {
   /** The full resolved theme object */
-  theme: MyrlinTheme;
+  theme: PocketClaudeTheme;
   /** Current theme ID */
   themeId: ThemeId;
   /** Switch to a different theme */

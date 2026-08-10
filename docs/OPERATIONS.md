@@ -1,14 +1,14 @@
-# Operations — Myrlin Workbook
+# Operations — PocketClaude
 
-Operational notes for the always-on `workbook.myrlin.dev` deployment.
+Operational notes for the always-on PocketClaude deployment at `workbook.myrlin.dev`.
 
 ## Layers
 
 | Layer | Process | Auto-start | Auto-restart |
 |---|---|---|---|
 | Workbook (`node gui.js`) | child of supervisor.js OR launched by watchdog | yes (via supervisor + watchdog) | yes (supervisor 2s back-off; watchdog 10s poll) |
-| Supervisor (`node supervisor.js`) | Scheduled Task `Myrlin-Workbook` | yes (Task Scheduler `AtStartup`, S4U) | yes (Task Scheduler restart-on-failure x3) |
-| Watchdog (`node scripts/watchdog.js`) | Scheduled Task `Myrlin-Workbook-Watchdog` | yes (Task Scheduler `AtLogon`, Interactive) | yes (Task Scheduler restart-on-failure x3) |
+| Supervisor (`node supervisor.js`) | Scheduled Task `PocketClaude` | yes (Task Scheduler `AtStartup`, S4U) | yes (Task Scheduler restart-on-failure x3) |
+| Watchdog (`node scripts/watchdog.js`) | Scheduled Task `Myrlin-Workbook-Watchdog` (legacy task name) | yes (Task Scheduler `AtLogon`, Interactive) | yes (Task Scheduler restart-on-failure x3) |
 | Cloudflared | Windows service `Cloudflared` | yes (`start=auto`) | yes (SCM recovery: restart x3 / 5s delay) |
 | DNS | Cloudflare DNS (`myrlin.dev` zone) | n/a | n/a |
 | TLS | Cloudflare edge | n/a | n/a |
@@ -28,7 +28,7 @@ Together they handle every failure mode except a wedged tunnel or a kernel-level
 ```powershell
 # All three should be Running:
 Get-Service Cloudflared | Select-Object Name,Status,StartType
-Get-ScheduledTask Myrlin-Workbook | Select-Object TaskName,State
+Get-ScheduledTask PocketClaude | Select-Object TaskName,State
 
 # Workbook port (default 3456; on this PC currently 3457 — see config.yml):
 (Get-NetTCPConnection -State Listen -LocalPort 3456,3457 -ErrorAction SilentlyContinue).LocalPort
@@ -64,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File scripts/setup-autostart.ps1
 |---|---|
 | Workbook | `logs/server.log` (project dir; `tail -F logs/server.log` to watch) |
 | Cloudflared | Event Viewer → Windows Logs → Application → Source `cloudflared` |
-| Scheduled Task | Task Scheduler → `Myrlin-Workbook` → History tab |
+| Scheduled Task | Task Scheduler → `PocketClaude` → History tab |
 
 ## Rotate Service Token
 
@@ -81,7 +81,7 @@ If the Cloudflare Access Service Token leaks:
 The cloudflared `config.yml` routes `workbook.myrlin.dev` → `localhost:3457` because the workbook on this PC currently listens on `:3457` (originally bound when `:3456` was busy on a prior boot). To re-standardize on `:3456`:
 
 1. Set `PORT=3456` in the Scheduled Task action OR system environment.
-2. Restart the workbook (`Restart-ScheduledTask -TaskName Myrlin-Workbook`).
+2. Restart PocketClaude (`Restart-ScheduledTask -TaskName PocketClaude`).
 3. Update `scripts/setup-cloudflared.ps1` `$UpstreamPort = 3456`.
 4. Re-run the installer + `Restart-Service Cloudflared`.
 

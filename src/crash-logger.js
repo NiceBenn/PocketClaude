@@ -1,5 +1,5 @@
 /**
- * Persistent crash logger for Claude Workspace Manager.
+ * Persistent crash logger for PocketClaude.
  *
  * Writes structured crash entries to logs/crash.log with timestamps,
  * source (supervisor vs server), severity, and stack traces.

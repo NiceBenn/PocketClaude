@@ -1,6 +1,6 @@
 # settings.yaml - Verifies the Settings screen renders within the More tab.
 # Checks for theme, notification, and haptic settings sections.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: true

@@ -1,4 +1,7 @@
-# Setup Myrlin Workbook auto-start on Windows boot (NO user login required).
+# File  : setup-autostart.ps1
+# v1.0  2026-08-10 02:09:40  Update: 注册 PocketClaude 任务并迁移旧任务名
+
+# Setup PocketClaude auto-start on Windows boot (NO user login required).
 #
 # Registers a Scheduled Task that:
 #   1. Fires AT SYSTEM STARTUP (before any user logs on).
@@ -16,7 +19,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/setup-autostart.ps1
 #
 # To remove:
-#   powershell -Command "Unregister-ScheduledTask -TaskName 'Myrlin-Workbook' -Confirm:$false"
+#   powershell -Command "Unregister-ScheduledTask -TaskName 'PocketClaude' -Confirm:$false"
 
 $ErrorActionPreference = 'Stop'
 
@@ -100,28 +103,31 @@ $principal = New-ScheduledTaskPrincipal `
 
 # Remove any previous registration so re-running this script is idempotent.
 try {
-    Unregister-ScheduledTask -TaskName 'Myrlin-Workbook' -Confirm:$false -ErrorAction Stop
-    Write-Host 'Removed existing Myrlin-Workbook task.' -ForegroundColor Yellow
+    Unregister-ScheduledTask -TaskName 'PocketClaude' -Confirm:$false -ErrorAction Stop
+    Write-Host 'Removed existing PocketClaude task.' -ForegroundColor Yellow
 } catch {
     # Task did not exist; that is fine.
 }
 
-# Also clean up the legacy task name from the previous installer so there
-# is only one autostart entry on disk after upgrading.
+# Clean up task names used by earlier releases.
+try {
+    Unregister-ScheduledTask -TaskName 'Myrlin-Workbook' -Confirm:$false -ErrorAction Stop
+    Write-Host 'Removed legacy Myrlin-Workbook task.' -ForegroundColor Yellow
+} catch { }
 try {
     Unregister-ScheduledTask -TaskName 'CWM-GUI-AutoStart' -Confirm:$false -ErrorAction Stop
     Write-Host 'Removed legacy CWM-GUI-AutoStart task.' -ForegroundColor Yellow
 } catch { }
 
 Register-ScheduledTask `
-    -TaskName 'Myrlin-Workbook' `
+    -TaskName 'PocketClaude' `
     -Action $action `
     -Trigger $trigger `
     -Settings $settings `
     -Principal $principal `
-    -Description 'Myrlin Workbook: starts at boot via supervisor, auto-restarts on crash. Runs whether user is logged on or not.' | Out-Null
+    -Description 'PocketClaude: starts at boot via supervisor, auto-restarts on crash. Runs whether user is logged on or not.' | Out-Null
 
-Write-Host 'Scheduled task "Myrlin-Workbook" registered.' -ForegroundColor Green
+Write-Host 'Scheduled task "PocketClaude" registered.' -ForegroundColor Green
 Write-Host ''
 Write-Host '  Trigger:     System startup (30s delay)' -ForegroundColor Cyan
 Write-Host '  Account:     ' -NoNewline -ForegroundColor Cyan; Write-Host "$env:USERDOMAIN\$env:USERNAME (S4U, no login needed)"
@@ -131,10 +137,10 @@ Write-Host ''
 Write-Host 'The workbook will be reachable at http://localhost:3456 after every reboot.' -ForegroundColor Cyan
 Write-Host ''
 Write-Host 'To start the task immediately without rebooting, run:' -ForegroundColor Gray
-Write-Host '  Start-ScheduledTask -TaskName "Myrlin-Workbook"' -ForegroundColor Gray
+Write-Host '  Start-ScheduledTask -TaskName "PocketClaude"' -ForegroundColor Gray
 Write-Host ''
 Write-Host 'To check status:' -ForegroundColor Gray
-Write-Host '  Get-ScheduledTaskInfo -TaskName "Myrlin-Workbook"' -ForegroundColor Gray
+Write-Host '  Get-ScheduledTaskInfo -TaskName "PocketClaude"' -ForegroundColor Gray
 Write-Host ''
 Write-Host 'To remove autostart:' -ForegroundColor Gray
-Write-Host '  Unregister-ScheduledTask -TaskName "Myrlin-Workbook" -Confirm:$false' -ForegroundColor Gray
+Write-Host '  Unregister-ScheduledTask -TaskName "PocketClaude" -Confirm:$false' -ForegroundColor Gray

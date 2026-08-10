@@ -5,7 +5,7 @@
 
 ## What is a Provider
 
-A Provider is the contract Myrlin Workbook uses to talk to a CLI-based AI coding tool (Claude Code, ChatGPT Codex, future Gemini, and so on). Every provider implementation is a small folder under `src/providers/<id>/` exposing a single object that satisfies the four touchpoints we care about: discover sessions on disk, parse a transcript, build the spawn command for a live PTY, and run a search query. Providers do not talk to each other, do not own UI rendering, and do not own state persistence.
+A Provider is the contract PocketClaude uses to talk to a CLI-based AI coding tool (Claude Code, ChatGPT Codex, future Gemini, and so on). Every provider implementation is a small folder under `src/providers/<id>/` exposing a single object that satisfies the four touchpoints we care about: discover sessions on disk, parse a transcript, build the spawn command for a live PTY, and run a search query. Providers do not talk to each other, do not own UI rendering, and do not own state persistence.
 
 ## Required fields
 

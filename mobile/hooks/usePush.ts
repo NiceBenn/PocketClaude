@@ -122,7 +122,7 @@ export function usePushNotifications(
   useEffect(() => {
     const subscription: Subscription =
       Notifications.addNotificationReceivedListener((notification) => {
-        const title = notification.request.content.title ?? 'Myrlin';
+        const title = notification.request.content.title ?? 'PocketClaude';
         const body = notification.request.content.body ?? '';
         if (foregroundCbRef.current) {
           foregroundCbRef.current(title, body);

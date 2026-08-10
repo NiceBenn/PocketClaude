@@ -102,9 +102,9 @@ function detectAllUrls(port, store) {
 function getServerInfo() {
   try {
     const pkg = require(path.join(__dirname, '..', '..', 'package.json'));
-    return { name: pkg.name || 'myrlin-workbook', version: pkg.version || '0.0.0' };
+    return { name: pkg.name || 'pocket-claude', version: pkg.version || '0.0.0' };
   } catch (_) {
-    return { name: 'myrlin-workbook', version: '0.0.0' };
+    return { name: 'pocket-claude', version: '0.0.0' };
   }
 }
 

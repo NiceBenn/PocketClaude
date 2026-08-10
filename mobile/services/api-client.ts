@@ -1,7 +1,7 @@
 /**
- * api-client.ts - Typed HTTP client for Myrlin server API calls.
+ * api-client.ts - Typed HTTP client for PocketClaude server API calls.
  *
- * Provides a MyrlinAPIClient class that handles Bearer token auth,
+ * Provides a PocketClaudeAPIClient class that handles Bearer token auth,
  * JSON serialization, and typed responses for all server endpoints.
  * Throws APIError on non-OK HTTP statuses for consistent error handling.
  *
@@ -39,7 +39,7 @@ import {
 import { enqueueAction } from '../utils/offline';
 
 /**
- * Typed HTTP client for communicating with a Myrlin Workbook server.
+ * Typed HTTP client for communicating with a PocketClaude Workbook server.
  *
  * Handles auth headers, JSON encoding, and error normalization.
  * Each instance is bound to a specific server URL and Bearer token.
@@ -50,8 +50,8 @@ import { enqueueAction } from '../utils/offline';
  * const result = await client.checkAuth();
  * ```
  */
-export class MyrlinAPIClient {
-  /** Base URL of the Myrlin server (no trailing slash) */
+export class PocketClaudeAPIClient {
+  /** Base URL of the PocketClaude server (no trailing slash) */
   private baseUrl: string;
   /** Bearer token for authenticated requests */
   private token: string;
@@ -862,13 +862,13 @@ export class MyrlinAPIClient {
 }
 
 /**
- * Factory function to create a new MyrlinAPIClient instance.
+ * Factory function to create a new PocketClaudeAPIClient instance.
  * Preferred over direct constructor for consistency with other service factories.
  *
  * @param baseUrl - Server URL
  * @param token - Bearer auth token
- * @returns A configured MyrlinAPIClient
+ * @returns A configured PocketClaudeAPIClient
  */
-export function createAPIClient(baseUrl: string, token: string): MyrlinAPIClient {
-  return new MyrlinAPIClient(baseUrl, token);
+export function createAPIClient(baseUrl: string, token: string): PocketClaudeAPIClient {
+  return new PocketClaudeAPIClient(baseUrl, token);
 }

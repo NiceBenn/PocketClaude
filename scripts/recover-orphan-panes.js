@@ -1,10 +1,15 @@
 #!/usr/bin/env node
+/*
+ * File  : recover-orphan-panes.js
+ * v1.0  2026-08-10 00:52:34  Update: 从 PocketClaude 状态目录恢复 pane
+ */
+
 /**
  * One-shot recovery script for the 2026-05-19 incident.
  *
  * Background: tests pointed CWM_DATA_DIR at ./state/ and on 2026-05-11 wiped
  * the real workspaces.json with 1019 pty-test-ws-* / codex-test-ws-* entries.
- * The May 13 clean backup restores the session records, but ~/.myrlin/layout.json
+ * The May 13 clean backup restores the session records, but ~/.pocketclaude/layout.json
  * was modified after May 13 and now references sessionIds the May 13 backup
  * doesn't know about. This script rebinds every orphan pane to either:
  *   (a) a matching session in the restored workspaces.json (by name+workspace), or
@@ -27,10 +32,12 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { getDataDir } = require('../src/utils/data-dir');
 
 const DRY = process.argv.includes('--dry-run');
-const STATE_FILE = path.join(os.homedir(), '.myrlin', 'workspaces.json');
-const LAYOUT_FILE = path.join(os.homedir(), '.myrlin', 'layout.json');
+const DATA_DIR = getDataDir();
+const STATE_FILE = path.join(DATA_DIR, 'workspaces.json');
+const LAYOUT_FILE = path.join(DATA_DIR, 'layout.json');
 const CLAUDE_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 
 const layout = JSON.parse(fs.readFileSync(LAYOUT_FILE, 'utf8'));

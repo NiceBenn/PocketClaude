@@ -1,14 +1,14 @@
 {
-  "name": "myrlin's workbook",
-  "short_name": "Workbook",
+  "name": "PocketClaude",
+  "short_name": "PocketClaude",
   "description": "Manage Claude Code sessions",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#1e1e2e",
-  "theme_color": "#1e1e2e",
+  "background_color": "#1a1210",
+  "theme_color": "#1a1210",
   "icons": [
-    { "src": "/logo.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "/favicon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/logo.png",        "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }

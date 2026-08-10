@@ -5,7 +5,7 @@
  * Symptom that drove this work: right-clicking a Codex Desktop pane opened
  * via "Open in Terminal" produced an almost-empty menu because
  * _buildSessionContextItems returned null for any sessionId not in the
- * Myrlin store. The fix routes that branch into a new factory,
+ * PocketClaude store. The fix routes that branch into a new factory,
  * _buildAdHocSessionContextItems, that builds items from the pane's
  * spawnOpts instead.
  *

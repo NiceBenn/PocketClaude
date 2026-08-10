@@ -1,6 +1,6 @@
 # conflicts.yaml - Verifies the Conflicts screen renders within the More tab.
 # Shows file conflict detection results or empty state.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: true

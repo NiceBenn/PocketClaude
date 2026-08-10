@@ -18,7 +18,7 @@ import { WebView } from 'react-native-webview';
 import { Asset } from 'expo-asset';
 
 import { useTheme } from '../../hooks/useTheme';
-import { myrlinToXtermTheme } from '../../types/terminal';
+import { pocketClaudeToXtermTheme } from '../../types/terminal';
 import type { TerminalBridgeHandle } from './useTerminalBridge';
 
 /** Props for the TerminalWebView component */
@@ -99,7 +99,7 @@ export function TerminalWebView({
       // Send initial theme
       bridge.sendToWebView({
         type: 'setTheme',
-        theme: myrlinToXtermTheme(theme),
+        theme: pocketClaudeToXtermTheme(theme),
       });
     }
   }, [bridge.isReady, serverUrl, token, sessionId, theme, bridge]);
@@ -109,7 +109,7 @@ export function TerminalWebView({
     if (bridge.isReady && hasConnected.current) {
       bridge.sendToWebView({
         type: 'setTheme',
-        theme: myrlinToXtermTheme(theme),
+        theme: pocketClaudeToXtermTheme(theme),
       });
     }
   }, [theme, bridge]);

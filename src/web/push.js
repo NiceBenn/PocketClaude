@@ -1,5 +1,5 @@
 /**
- * Push notification module for Myrlin Workbook.
+ * Push notification module for PocketClaude.
  * Handles device token registration, Expo Push API dispatch,
  * and store event listeners that trigger push notifications.
  *

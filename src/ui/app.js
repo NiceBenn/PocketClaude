@@ -1,5 +1,5 @@
 /**
- * Main Application Screen - Entry point for the Claude Workspace Manager UI
+ * Main Application Screen - Entry point for the PocketClaude UI
  * Orchestrates all panels: status bar, workspace panel, session list,
  * session detail, notification bar, and dialogs.
  *
@@ -34,7 +34,7 @@ const { launchSession, stopSession } = require('../core/session-manager');
 function createApp(store, notifications = []) {
   // ─── Screen ────────────────────────────────────
   const screen = blessed.screen({
-    title: 'Claude Workspace Manager',
+    title: 'PocketClaude',
     smartCSR: true,
     fullUnicode: true,
     autoPadding: false,

@@ -1,17 +1,16 @@
 /**
- * _layout.tsx - Root layout for the Myrlin Mobile app.
+ * _layout.tsx - Root layout for the PocketClaude Mobile app.
  *
  * Responsibilities:
  * 1. Gate the splash screen until custom fonts finish loading (prevents FOUT)
  * 2. Load all 7 font variants (4 Plus Jakarta Sans + 3 JetBrains Mono)
- * 3. Wrap the entire app tree in ThemeProvider from the Myrlin theme system
+ * 3. Wrap the entire app tree in ThemeProvider from the PocketClaude theme system
  * 4. Gate on server store hydration to prevent flash-to-onboarding
  * 5. Redirect to onboarding if no server is paired
  * 6. Render the top-level Stack navigator with (tabs) as the initial route
- * 7. Deep linking: app.json "scheme": "myrlin" enables myrlin:// URLs.
- *    Expo Router auto-generates linking config from the file structure, so
- *    myrlin://session/:id, myrlin://tasks, myrlin://costs, etc. resolve
- *    to the matching file-based routes without manual path mapping.
+ * 7. Deep linking: pocketclaude:// is canonical; myrlin:// remains supported
+ *    for compatibility. Expo Router maps both schemes to file-based routes
+ *    such as session/:id, tasks, and costs without manual path mapping.
  */
 
 import { useCallback, useEffect } from 'react';
@@ -101,7 +100,7 @@ export default function RootLayout() {
  * ThemeProvider so all descendant screens can access theme via useTheme().
  *
  * If no server is paired (activeServer is null), redirects to the
- * onboarding screen so the user can connect to a Myrlin server.
+ * onboarding screen so the user can connect to a PocketClaude server.
  */
 function RootLayoutNav() {
   const theme = useThemeStore((s) => s.theme);

@@ -18,7 +18,7 @@ import Animated, {
 
 import { useTheme } from '@/hooks/useTheme';
 import { fonts } from '@/theme/fonts';
-import type { MyrlinTheme } from '@/theme/types';
+import type { PocketClaudeTheme } from '@/theme/types';
 
 /** Toast color variants */
 export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
@@ -46,7 +46,7 @@ const AUTO_DISMISS_MS = 3000;
  */
 function getAccentColor(
   variant: ToastVariant,
-  colors: MyrlinTheme['colors']
+  colors: PocketClaudeTheme['colors']
 ): string {
   switch (variant) {
     case 'success':

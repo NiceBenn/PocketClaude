@@ -58,7 +58,7 @@ export function BiometricGate() {
     setShowRetry(false);
     try {
       const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Unlock Myrlin',
+        promptMessage: 'Unlock PocketClaude',
         fallbackLabel: 'Use Passcode',
         disableDeviceFallback: false,
       });
@@ -92,7 +92,7 @@ export function BiometricGate() {
           />
         </View>
 
-        <Text style={styles.title}>Myrlin is locked</Text>
+        <Text style={styles.title}>PocketClaude is locked</Text>
         <Text style={styles.subtitle}>
           Authenticate to continue
         </Text>
@@ -120,7 +120,7 @@ export function BiometricGate() {
 
 /**
  * Generate styles using the current theme.
- * @param theme - Active MyrlinTheme
+ * @param theme - Active PocketClaudeTheme
  * @returns StyleSheet for BiometricGate
  */
 function getStyles(theme: ReturnType<typeof useTheme>['theme']) {

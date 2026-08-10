@@ -16,7 +16,7 @@
  *   node src/mcp/visual-qa.js                          # Default: localhost:9222
  *   CDP_PORT=9333 node src/mcp/visual-qa.js            # Custom port
  *
- * Part of Myrlin Workbook (claude-workspace-manager).
+ * Part of PocketClaude.
  */
 
 const readline = require('readline');

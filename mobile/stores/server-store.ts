@@ -1,7 +1,7 @@
 /**
  * server-store.ts - Zustand store for multi-server connection management.
  *
- * Manages the list of paired Myrlin servers, tracks the active server,
+ * Manages the list of paired PocketClaude servers, tracks the active server,
  * and persists everything to SecureStore (encrypted on-device storage).
  *
  * Pattern: Zustand 5 + persist middleware + SecureStore adapter.

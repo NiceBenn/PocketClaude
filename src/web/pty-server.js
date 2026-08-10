@@ -48,6 +48,11 @@ const isSafeShell = (v) => v && typeof v === 'string' && ALLOWED_SHELL_NAMES.inc
  * @returns {{ ptyWss: WebSocketServer, ptyManager: PtySessionManager }}
  */
 function attachPtyWebSocket(httpServer) {
+  // perMessageDeflate is intentionally disabled: compression cannot be
+  // applied selectively per-direction, so the browser also compresses its
+  // outgoing keystrokes (~25 bytes each). On mobile CPUs that adds 5-15ms
+  // per keystroke — more latency than the bandwidth saving is worth for
+  // interactive terminal use.
   const ptyWss = new WebSocketServer({ noServer: true });
   const ptyManager = new PtySessionManager();
 

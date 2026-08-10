@@ -1,6 +1,6 @@
 # offline-banner.yaml - Verifies the offline banner appears when connectivity is lost.
 # Toggles airplane mode and checks for the offline indicator UI.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: false

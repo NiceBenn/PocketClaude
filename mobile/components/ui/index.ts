@@ -1,7 +1,7 @@
 /**
  * UI Component Library barrel export.
  *
- * Re-exports all 17 shared UI primitives from the Myrlin Mobile
+ * Re-exports all 17 shared UI primitives from the PocketClaude Mobile
  * design system. Every component uses useTheme() for colors and
  * follows the Catppuccin aesthetic.
  */

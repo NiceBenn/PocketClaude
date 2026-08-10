@@ -1,7 +1,7 @@
 /**
  * useSSE.ts - SSE-to-TanStack-Query bridge hook.
  *
- * Maps Server-Sent Events from the Myrlin server to TanStack Query
+ * Maps Server-Sent Events from the PocketClaude server to TanStack Query
  * cache invalidations. SSE events NEVER mutate state directly; they
  * only mark queries as stale so TanStack Query refetches automatically.
  *

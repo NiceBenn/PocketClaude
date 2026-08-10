@@ -2,7 +2,7 @@
  * scan-qr.tsx - QR code scanner for server pairing.
  *
  * Uses expo-camera CameraView with barcodeScannerSettings to scan QR codes
- * from the Myrlin desktop web UI. On successful scan, extracts the pairing
+ * from the PocketClaude desktop web UI. On successful scan, extracts the pairing
  * token, calls the pair endpoint, stores the server, and navigates to tabs.
  *
  * Handles camera permission denial with a fallback to manual connect.
@@ -28,7 +28,7 @@ import { fonts } from '@/theme/fonts';
 import { createAPIClient } from '@/services/api-client';
 import { useServerStore } from '@/stores/server-store';
 
-/** QR code payload shape from the Myrlin desktop web UI */
+/** QR code payload shape from the PocketClaude desktop web UI */
 interface QRPayload {
   url: string;
   pairingToken: string;
@@ -89,7 +89,7 @@ export default function ScanQRScreen() {
       try {
         payload = JSON.parse(data);
       } catch {
-        throw new Error('Invalid QR code. Please scan the code shown in Myrlin desktop.');
+        throw new Error('Invalid QR code. Please scan the code shown in PocketClaude desktop.');
       }
 
       if (!payload.url || !payload.pairingToken) {
@@ -110,7 +110,7 @@ export default function ScanQRScreen() {
 
       // Store the new server connection
       addServer({
-        name: payload.serverName || result.serverName || 'Myrlin Server',
+        name: payload.serverName || result.serverName || 'PocketClaude Server',
         url: payload.url,
         token: result.token,
         tunnelType: 'lan',
@@ -175,7 +175,7 @@ export default function ScanQRScreen() {
               },
             ]}
           >
-            Myrlin needs camera access to scan QR codes from your desktop app.
+            PocketClaude needs camera access to scan QR codes from your desktop app.
           </Text>
           <View style={[styles.permissionButtons, { gap: spacing.md }]}>
             <Button variant="primary" onPress={requestPermission}>
@@ -281,7 +281,7 @@ export default function ScanQRScreen() {
             },
           ]}
         >
-          Scan the QR code shown in Myrlin desktop
+          Scan the QR code shown in PocketClaude desktop
         </Text>
       </View>
 

@@ -1,7 +1,7 @@
 /**
  * sse-client.ts - Server-Sent Events client for real-time server updates.
  *
- * Uses react-native-sse (RNEventSource) to subscribe to the Myrlin server's
+ * Uses react-native-sse (RNEventSource) to subscribe to the PocketClaude server's
  * /api/events endpoint. Parses JSON event payloads and dispatches them to
  * a handler callback. Does NOT manage React state directly; the useSSE hook
  * bridges SSE events to TanStack Query cache invalidation.
@@ -18,7 +18,7 @@ type SSEEventPayload = { type: string; data: any };
 type SSEEventHandler = (event: SSEEventPayload) => void;
 
 /**
- * SSEClient - Manages a single SSE connection to a Myrlin server.
+ * SSEClient - Manages a single SSE connection to a PocketClaude server.
  *
  * Handles connection lifecycle, JSON parsing, and error recovery.
  * RNEventSource handles automatic reconnection internally.

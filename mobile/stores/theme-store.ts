@@ -13,7 +13,7 @@ import { persist, createJSONStorage, type StateStorage } from 'zustand/middlewar
 import { createMMKV } from 'react-native-mmkv';
 import type { MMKV } from 'react-native-mmkv';
 import { themes, DEFAULT_THEME_ID } from '../theme/tokens';
-import type { MyrlinTheme, ThemeId } from '../theme/types';
+import type { PocketClaudeTheme, ThemeId } from '../theme/types';
 
 /**
  * MMKV storage instance for theme persistence.
@@ -43,7 +43,7 @@ interface ThemeStoreState {
   /** Currently selected theme ID */
   themeId: ThemeId;
   /** Full resolved theme object (derived from themeId) */
-  theme: MyrlinTheme;
+  theme: PocketClaudeTheme;
 }
 
 /** Store actions */
@@ -53,13 +53,13 @@ interface ThemeStoreActions {
 }
 
 /**
- * Resolves a theme ID to its full MyrlinTheme object.
+ * Resolves a theme ID to its full PocketClaudeTheme object.
  * Falls back to the default theme if the ID is not recognized.
  *
  * @param id - Theme identifier
  * @returns Full theme object
  */
-function resolveTheme(id: ThemeId): MyrlinTheme {
+function resolveTheme(id: ThemeId): PocketClaudeTheme {
   return themes[id] ?? themes[DEFAULT_THEME_ID];
 }
 

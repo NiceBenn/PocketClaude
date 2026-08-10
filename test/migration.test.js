@@ -349,6 +349,60 @@ console.log('  ' + '-'.repeat(40));
   fs.rmSync(tempDir, { recursive: true, force: true });
 }
 
+// ─── Test 10: ~/.myrlin migrates to ~/.pocketclaude without overwrite ──
+{
+  const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'pocketclaude-home-'));
+  const legacyDir = path.join(tempHome, '.myrlin');
+  const targetDir = path.join(tempHome, '.pocketclaude');
+  fs.mkdirSync(path.join(legacyDir, 'docs'), { recursive: true });
+  fs.mkdirSync(targetDir, { recursive: true });
+  fs.writeFileSync(path.join(legacyDir, 'workspaces.json'), JSON.stringify({ workspaces: { legacy: {} } }));
+  fs.writeFileSync(path.join(legacyDir, 'config.json'), JSON.stringify({ password: 'legacy-password' }));
+  fs.writeFileSync(path.join(legacyDir, 'docs', 'legacy.md'), 'legacy doc');
+  fs.writeFileSync(path.join(targetDir, 'config.json'), JSON.stringify({ password: 'target-password' }));
+
+  const probe = `
+    delete process.env.CWM_DATA_DIR;
+    const fs = require('fs');
+    const path = require('path');
+    const { getDataDir } = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'utils', 'data-dir'))});
+    const dir = getDataDir();
+    const state = JSON.parse(fs.readFileSync(path.join(dir, 'workspaces.json'), 'utf8'));
+    const config = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'));
+    if (!state.workspaces.legacy) process.exit(2);
+    if (config.password !== 'target-password') process.exit(3);
+    if (!fs.existsSync(path.join(dir, 'docs', 'legacy.md'))) process.exit(4);
+    if (!fs.existsSync(path.join(${JSON.stringify(legacyDir)}, 'workspaces.json'))) process.exit(5);
+  `;
+  const result = spawnSync(process.execPath, ['-e', probe], {
+    encoding: 'utf-8',
+    env: { ...process.env, HOME: tempHome, CWM_DATA_DIR: '' },
+  });
+
+  check('HOME-01: legacy home data is copied without overwriting target files',
+    result.status === 0,
+    'exit=' + result.status + ' stderr=' + (result.stderr || '').slice(0, 300));
+
+  const customDir = path.join(tempHome, 'custom-data');
+  const customProbe = `
+    const fs = require('fs');
+    const path = require('path');
+    const { getDataDir } = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'utils', 'data-dir'))});
+    const dir = getDataDir();
+    if (dir !== ${JSON.stringify(customDir)}) process.exit(2);
+    if (fs.existsSync(path.join(dir, 'workspaces.json'))) process.exit(3);
+  `;
+  const customResult = spawnSync(process.execPath, ['-e', customProbe], {
+    encoding: 'utf-8',
+    env: { ...process.env, HOME: tempHome, CWM_DATA_DIR: customDir },
+  });
+  check('HOME-02: CWM_DATA_DIR bypasses home migration',
+    customResult.status === 0,
+    'exit=' + customResult.status + ' stderr=' + (customResult.stderr || '').slice(0, 300));
+
+  fs.rmSync(tempHome, { recursive: true, force: true });
+}
+
 // ─── Cleanup ────────────────────────────────────────────────────────────
 try { fs.rmSync(harnessDataDir, { recursive: true, force: true }); } catch (_) {}
 

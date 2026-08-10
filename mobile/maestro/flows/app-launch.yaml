@@ -1,6 +1,6 @@
 # app-launch.yaml - Smoke test: verifies the app launches and renders the default tab.
 # The Sessions tab is the first/default tab in the bottom navigator.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: true

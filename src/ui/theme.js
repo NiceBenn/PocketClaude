@@ -1,5 +1,5 @@
 /**
- * Theme configuration for Claude Workspace Manager
+ * Theme configuration for PocketClaude
  * Catppuccin Mocha palette - warm pastels on dark, readable and refined
  * https://github.com/catppuccin/catppuccin
  */

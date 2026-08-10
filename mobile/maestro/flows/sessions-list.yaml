@@ -1,6 +1,6 @@
 # sessions-list.yaml - Verifies the sessions list screen renders with key UI elements.
 # Checks the tab bar, session list area, and pull-to-refresh interaction.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: true

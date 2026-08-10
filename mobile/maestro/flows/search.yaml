@@ -1,6 +1,6 @@
 # search.yaml - Verifies the Search screen renders with search bar.
 # Checks that the search input is visible and functional.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: true

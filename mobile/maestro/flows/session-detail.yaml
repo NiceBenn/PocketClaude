@@ -1,6 +1,6 @@
 # session-detail.yaml - Navigates to a session and verifies the detail screen.
 # If no sessions exist, the flow verifies the empty state instead.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: false

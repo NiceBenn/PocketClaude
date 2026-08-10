@@ -43,6 +43,7 @@ function calculateSessionCost(jsonlPath, pricing, defaultPricing) {
 
   const totals = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
   const modelBreakdown = {};
+  const seenMessageIds = new Set();
   let messageCount = 0;
   let firstMessage = null;
   let lastMessage = null;
@@ -52,13 +53,57 @@ function calculateSessionCost(jsonlPath, pricing, defaultPricing) {
   let peakInputTokens = 0;
   const contextSamples = [];
 
+  // Response latency tracking: user message ts → first assistant ts
+  const responseTimes = [];
+  let lastUserTs = null;
+  let lastSeenModel = 'unknown';
+  const compactionEvents = [];
+  const turnCosts = [];
+  const cost = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 0 };
+
   for (const line of lines) {
     try {
       const entry = JSON.parse(line);
+
+      // Track user message timestamps for response latency
+      if (entry.type === 'user' && !entry.isSidechain && entry.timestamp) {
+        lastUserTs = entry.timestamp;
+      }
+
+      // Context compaction: collect as timestamped events, attributed separately in precompute
+      if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
+        const meta = entry.compactMetadata;
+        if (meta && entry.timestamp && (meta.preTokens || meta.postTokens)) {
+          compactionEvents.push({
+            ts:         entry.timestamp,
+            model:      lastSeenModel,
+            preTokens:  meta.preTokens  || 0,
+            postTokens: meta.postTokens || 0,
+          });
+        }
+        continue;
+      }
+
       if (entry.type !== 'assistant') continue;
+
+      // Compute response latency for this assistant turn
+      let pendingLatencyMs = undefined;
+      if (!entry.isSidechain && entry.timestamp && lastUserTs) {
+        const latencyMs = new Date(entry.timestamp) - new Date(lastUserTs);
+        if (latencyMs >= 0 && latencyMs < 600_000) {
+          pendingLatencyMs = latencyMs;
+          responseTimes.push({ ts: entry.timestamp, latencyMs });
+        }
+        lastUserTs = null;
+      }
 
       const msg = entry.message;
       if (!msg || !msg.usage) continue;
+
+      if (msg.id) {
+        if (seenMessageIds.has(msg.id)) continue;
+        seenMessageIds.add(msg.id);
+      }
 
       messageCount++;
       const ts = entry.timestamp || null;
@@ -67,6 +112,7 @@ function calculateSessionCost(jsonlPath, pricing, defaultPricing) {
 
       const usage = msg.usage;
       const model = msg.model || 'unknown';
+      if (model !== '<synthetic>') lastSeenModel = model;
       const inputTokens = usage.input_tokens || 0;
       const outputTokens = usage.output_tokens || 0;
       const cacheWriteTokens = usage.cache_creation_input_tokens || 0;
@@ -90,12 +136,19 @@ function calculateSessionCost(jsonlPath, pricing, defaultPricing) {
       modelBreakdown[model].cacheRead += cacheReadTokens;
 
       const p = pricing[model] || defaultPricing;
-      const msgCost =
-        (inputTokens / 1_000_000) * p.input +
-        (outputTokens / 1_000_000) * p.output +
-        (cacheWriteTokens / 1_000_000) * p.cacheWrite +
-        (cacheReadTokens / 1_000_000) * p.cacheRead;
+      const inputCost      = (inputTokens      / 1_000_000) * p.input;
+      const outputCost     = (outputTokens     / 1_000_000) * p.output;
+      const cacheWriteCost = (cacheWriteTokens / 1_000_000) * p.cacheWrite;
+      const cacheReadCost  = (cacheReadTokens  / 1_000_000) * p.cacheRead;
+      const msgCost = inputCost + outputCost + cacheWriteCost + cacheReadCost;
       modelBreakdown[model].cost = Math.round((modelBreakdown[model].cost + msgCost) * 1_000_000) / 1_000_000;
+      cost.input      += inputCost;
+      cost.output     += outputCost;
+      cost.cacheWrite += cacheWriteCost;
+      cost.cacheRead  += cacheReadCost;
+      if (ts) {
+        turnCosts.push({ ts, model, cost: msgCost, input: inputTokens, output: outputTokens, cacheWrite: cacheWriteTokens, cacheRead: cacheReadTokens, latencyMs: pendingLatencyMs });
+      }
     } catch (_) {
       // Skip malformed lines
     }
@@ -108,20 +161,11 @@ function calculateSessionCost(jsonlPath, pricing, defaultPricing) {
     contextGrowth = contextSamples.filter((_, i) => i % step === 0 || i === contextSamples.length - 1);
   }
 
-  // Calculate total costs
-  const cost = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 0 };
-  for (const [model, breakdown] of Object.entries(modelBreakdown)) {
-    const p = pricing[model] || defaultPricing;
-    cost.input += (breakdown.input / 1_000_000) * p.input;
-    cost.output += (breakdown.output / 1_000_000) * p.output;
-    cost.cacheWrite += (breakdown.cacheWrite / 1_000_000) * p.cacheWrite;
-    cost.cacheRead += (breakdown.cacheRead / 1_000_000) * p.cacheRead;
-  }
-  cost.input = Math.round(cost.input * 1_000_000) / 1_000_000;
-  cost.output = Math.round(cost.output * 1_000_000) / 1_000_000;
+  cost.input      = Math.round(cost.input      * 1_000_000) / 1_000_000;
+  cost.output     = Math.round(cost.output     * 1_000_000) / 1_000_000;
   cost.cacheWrite = Math.round(cost.cacheWrite * 1_000_000) / 1_000_000;
-  cost.cacheRead = Math.round(cost.cacheRead * 1_000_000) / 1_000_000;
-  cost.total = Math.round((cost.input + cost.output + cost.cacheWrite + cost.cacheRead) * 1_000_000) / 1_000_000;
+  cost.cacheRead  = Math.round(cost.cacheRead  * 1_000_000) / 1_000_000;
+  cost.total      = Math.round((cost.input + cost.output + cost.cacheWrite + cost.cacheRead) * 1_000_000) / 1_000_000;
 
   return {
     tokens: {
@@ -141,5 +185,10 @@ function calculateSessionCost(jsonlPath, pricing, defaultPricing) {
       peakInputTokens,
       contextGrowth,
     },
+    responseTimes,
+    compactionEvents,
+    turnCosts,
   };
 }
+
+module.exports = { calculateSessionCost };

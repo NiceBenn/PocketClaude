@@ -1,6 +1,6 @@
 /**
  * Provider registry: the single source of truth for what counts as a "Provider"
- * (Claude Code, ChatGPT Codex, etc.) inside Myrlin Workbook.
+ * (Claude Code, ChatGPT Codex, etc.) inside PocketClaude.
  *
  * Every downstream module that wants to discover, parse, spawn, or search a
  * session goes through this registry. The registry intentionally does NOT

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# restart-gui.sh — Kill the running Myrlin GUI, wait, relaunch.
+# File  : restart-gui.sh
+# v1.0  2026-08-10 00:52:34  Update: 使用 PocketClaude 服务名称
+# restart-gui.sh — Kill the running PocketClaude GUI, wait, relaunch.
 # Works on Windows (MINGW/Git Bash) and Unix.
 
 set -e
@@ -46,7 +48,7 @@ else
   fi
 fi
 
-echo "[restart] Launching Myrlin GUI..."
+echo "[restart] Launching PocketClaude GUI..."
 cd "$PROJECT_DIR"
 node src/supervisor.js &
 CHILD_PID=$!
@@ -56,7 +58,7 @@ sleep 2
 
 # Check if it's actually running
 if kill -0 "$CHILD_PID" 2>/dev/null; then
-  echo "[restart] Myrlin GUI running (PID $CHILD_PID) on http://localhost:$PORT"
+  echo "[restart] PocketClaude GUI running (PID $CHILD_PID) on http://localhost:$PORT"
   echo "[restart] Refresh your browser to pick up changes."
 else
   echo "[restart] ERROR: Process exited immediately. Check logs above."

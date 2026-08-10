@@ -1,7 +1,7 @@
 /**
- * Core state store for Claude Workspace Manager
+ * Core state store for PocketClaude
  * Handles JSON persistence, CRUD operations, and state transitions.
- * All state is persisted to ~/.myrlin/workspaces.json so that every
+ * All state is persisted to ~/.pocketclaude/workspaces.json so that every
  * launch method (npm run gui, npx, global install) shares the same data.
  */
 
@@ -50,7 +50,7 @@ const DEFAULT_STATE = {
   pairedDevices: [],      // [{ deviceId, token, deviceName, platform, appVersion, pairedAt, lastSeenAt, expiresAt, pushToken, pushPreferences }]
   // Ad-hoc per-(provider, providerSessionId) settings bundle.
   // For discovered Codex Desktop sessions opened via right-click "Open in
-  // Terminal" there is no Myrlin store record (the session lives in
+  // Terminal" there is no PocketClaude store record (the session lives in
   // ~/.codex/sessions/), so per-session provider-settings have nowhere to
   // live on state.sessions. This slot stores them keyed by the upstream
   // CLI's session UUID instead. pty-manager.spawnSession looks here when
@@ -138,7 +138,7 @@ class Store extends EventEmitter {
    * Initialize the store - load from disk or create default.
    *
    * Migration ordering:
-   *   1. migrateFromLegacy moves project-local state into ~/.myrlin/ (filesystem).
+   *   1. migrateFromLegacy moves project-local state into ~/.pocketclaude/ (filesystem).
    *   2. _load() reads the file (with read-side normalization in _tryLoadFile).
    *   3. migrateStateV1toV2 explicitly bumps schema; if it throws, refuse to start.
    *   4. _migrateBackupFiles walks BACKUP_FILE + BACKUP_DIR UNCONDITIONALLY so a
@@ -149,7 +149,7 @@ class Store extends EventEmitter {
     if (!fs.existsSync(STATE_DIR)) {
       fs.mkdirSync(STATE_DIR, { recursive: true });
     }
-    // Migrate legacy project-local state to ~/.myrlin/ on first run
+    // Migrate legacy project-local state to ~/.pocketclaude/ on first run
     migrateFromLegacy(LEGACY_STATE_DIR);
     docsManager.ensureDocsDir();
     // Create a timestamped backup BEFORE loading (preserves last known good state)
@@ -1023,7 +1023,7 @@ class Store extends EventEmitter {
    *
    * Used for sessions that exist only in the upstream provider's storage
    * (e.g. a Codex Desktop session in ~/.codex/sessions/) and have no
-   * Myrlin store record. Returns null when no bundle is set so the caller
+   * PocketClaude store record. Returns null when no bundle is set so the caller
    * can fall back to defaults or skip.
    *
    * @param {string} providerId - Registry-issued provider id.
@@ -1043,7 +1043,7 @@ class Store extends EventEmitter {
 
   /**
    * Persist ad-hoc provider settings for an upstream session UUID. Used by
-   * the PUT /api/sessions/:id/provider-settings route when no Myrlin store
+   * the PUT /api/sessions/:id/provider-settings route when no PocketClaude store
    * record exists for the session id.
    *
    * Behavior:

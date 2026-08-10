@@ -10,7 +10,7 @@
  * FromWebView: WebView -> RN (via window.ReactNativeWebView.postMessage)
  */
 
-import type { MyrlinTheme } from '../theme/types';
+import type { PocketClaudeTheme } from '../theme/types';
 
 // ── RN -> WebView Messages ───────────────────────────────────
 
@@ -81,16 +81,16 @@ export interface XtermTheme {
 // ── Theme Converter ──────────────────────────────────────────
 
 /**
- * Convert a MyrlinTheme to an xterm.js ITheme-compatible object.
+ * Convert a PocketClaudeTheme to an xterm.js ITheme-compatible object.
  *
  * Maps Catppuccin palette colors to ANSI terminal color slots.
  * Selection background uses accent color at 25% opacity (hex alpha '40').
  * Bright color variants mirror their normal counterparts per Catppuccin convention.
  *
- * @param theme - The active MyrlinTheme from useTheme()
+ * @param theme - The active PocketClaudeTheme from useTheme()
  * @returns An XtermTheme suitable for xterm.js Terminal.options.theme
  */
-export function myrlinToXtermTheme(theme: MyrlinTheme): XtermTheme {
+export function pocketClaudeToXtermTheme(theme: PocketClaudeTheme): XtermTheme {
   return {
     background: theme.colors.base,
     foreground: theme.colors.text,

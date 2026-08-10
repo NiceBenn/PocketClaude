@@ -55,48 +55,28 @@ function extractCustomTitle(jsonlPath) {
 
 function extractSessionName(filePath, sessionId) {
   try {
-    // Read just the first 10KB to find the first meaningful message
-    const fd = fs.openSync(filePath, 'r');
-    const headSize = Math.min(10 * 1024, fs.fstatSync(fd).size);
-    const buf = Buffer.alloc(headSize);
-    fs.readSync(fd, buf, 0, headSize, 0);
-    fs.closeSync(fd);
-
-    const lines = buf.toString('utf-8').split('\n').filter(l => l.trim());
+    const lines = fs.readFileSync(filePath, 'utf-8').split('\n');
     for (const line of lines) {
+      if (!line.trim()) continue;
       try {
         const entry = JSON.parse(line);
         const inner = entry.message || entry;
         const role = entry.type || inner.role;
-        if (role !== 'user' && role !== 'human' && role !== 'assistant') continue;
-
+        if (role !== 'user' && role !== 'human') continue;
         const c = inner.content;
         let text = '';
-        if (typeof c === 'string') {
-          text = c;
-        } else if (Array.isArray(c)) {
-          const textBlocks = c.filter(b => b.type === 'text' && b.text);
-          text = textBlocks.map(b => b.text).join(' ');
-        }
-        // Skip system-generated and very short messages
-        if (!text || text.length < 5) continue;
-        if (text.startsWith('<') && text.includes('system-reminder')) continue;
-
-        // Clean up and truncate to 50 chars
+        if (typeof c === 'string') text = c;
+        else if (Array.isArray(c)) text = c.filter(b => b.type === 'text' && b.text).map(b => b.text).join(' ');
+        if (!text || text.length < 5 || text.startsWith('<')) continue;
         text = text.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-        if (text.length > 50) {
-          text = text.substring(0, 50).replace(/\s+\S*$/, '') + '...';
-        }
+        if (text.length > 50) text = text.substring(0, 50).replace(/\s+\S*$/, '') + '...';
         return text;
-      } catch (_) {
-        // Skip unparseable lines
-      }
+      } catch (_) {}
     }
-  } catch (_) {
-    // Fall through to UUID
-  }
+  } catch (_) {}
   return sessionId;
 }
+
 
 /**
  * Load and normalize a Claude transcript by session UUID.

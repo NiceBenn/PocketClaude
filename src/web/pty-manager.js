@@ -1,5 +1,5 @@
 /**
- * PTY Session Manager for Claude Workspace Manager.
+ * PTY Session Manager for PocketClaude.
  *
  * Manages pseudo-terminal sessions using node-pty. Each session is a long-lived
  * PTY process that persists independently of WebSocket client connections,
@@ -224,7 +224,9 @@ class PtySession {
     this.pty = ptyProcess;
     this.clients = new Set();      // Set of WebSocket connections
     this.scrollback = [];          // Array of raw output strings
+    this._scrollbackOffset = 0;   // Index of first live entry (avoids O(n) shift)
     this.scrollbackSize = 0;       // Running total of characters
+    this.scrollbackCache = '';     // Pre-joined string for fast reconnect replay
     this.alive = true;
     this.exitCode = null;
     this.pid = ptyProcess.pid;
@@ -235,16 +237,28 @@ class PtySession {
 
   /**
    * Append data to the scrollback buffer, pruning if over limit.
+   * Uses a logical offset instead of array.shift() to avoid O(n) head deletion.
+   * Maintains scrollbackCache as pre-joined string so reconnect replay skips join().
    * @param {string} data - Raw PTY output
    */
   appendScrollback(data) {
     this.scrollback.push(data);
+    this.scrollbackCache += data;
     this.scrollbackSize += data.length;
 
-    // Prune from the front when exceeding limit
-    while (this.scrollbackSize > MAX_SCROLLBACK_CHARS && this.scrollback.length > 1) {
-      const removed = this.scrollback.shift();
+    // Prune from the logical front using an offset (no array mutation = O(1))
+    while (this.scrollbackSize > MAX_SCROLLBACK_CHARS && this._scrollbackOffset < this.scrollback.length - 1) {
+      const removed = this.scrollback[this._scrollbackOffset];
+      this._scrollbackOffset++;
       this.scrollbackSize -= removed.length;
+      // Rebuild cache lazily: trim matching prefix from cache
+      this.scrollbackCache = this.scrollbackCache.slice(removed.length);
+    }
+
+    // Compact backing array once offset gets large (free old entries)
+    if (this._scrollbackOffset > 500) {
+      this.scrollback = this.scrollback.slice(this._scrollbackOffset);
+      this._scrollbackOffset = 0;
     }
   }
 }
@@ -355,7 +369,7 @@ class PtySessionManager {
       //   2. Ad-hoc (alpha.6): state.providerSessionSettings[providerId][resumeSessionId|sessionId]
       // The store path wins when present. The ad-hoc path covers discovered
       // Codex Desktop sessions opened via right-click "Open in Terminal"
-      // where no Myrlin store record exists. Read both so a setting change
+      // where no PocketClaude store record exists. Read both so a setting change
       // on an ad-hoc pane survives the next pane restart.
       let providerSettingsBundle = null;
       if (storeSession
@@ -710,7 +724,7 @@ class PtySessionManager {
           console.log(`[PTY] Detected Claude session UUID for ${sessionId}: ${uuid}`);
 
           // Save to store so future restarts use --resume <uuid>.
-          // Defensive: refuse to backfill if another Myrlin session already
+          // Defensive: refuse to backfill if another PocketClaude session already
           // owns this UUID. That shouldn't be possible now that the snapshot
           // diff filters pre-existing JSONLs, but the check is cheap and
           // prevents two sessions from ever pointing at the same transcript.
@@ -818,17 +832,18 @@ class PtySessionManager {
     }
 
     // Replay scrollback buffer BEFORE adding to broadcast set.
-    // This ensures the client receives the full historical output first,
-    // then starts receiving only NEW live data, no interleaving.
-    if (session.scrollback.length > 0) {
-      const replay = session.scrollback.join('');
+    // Chunked: send in ≤32KB slices so the browser's xterm.js renders
+    // incrementally instead of blocking the main thread on one 100KB write.
+    if (session.scrollbackCache && session.scrollbackCache.length > 0) {
+      const CHUNK = 32768;
+      const full = session.scrollbackCache;
       try {
         if (ws.readyState === 1) {
-          ws.send(replay);
+          for (let i = 0; i < full.length; i += CHUNK) {
+            ws.send(full.slice(i, i + CHUNK));
+          }
         }
-      } catch (_) {
-        // ignore
-      }
+      } catch (_) {}
     }
 
     // NOW add client to the broadcast set for live PTY data

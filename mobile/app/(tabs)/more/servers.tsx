@@ -1,6 +1,6 @@
 /**
  * servers.tsx - Server management screen for viewing, renaming, and removing
- * paired Myrlin servers.
+ * paired PocketClaude servers.
  *
  * Features:
  *   - FlatList of all paired servers with name, URL, active badge, tunnel type
@@ -256,7 +256,7 @@ export default function ServersScreen() {
           <EmptyState
             icon="server-outline"
             title="No servers connected"
-            description="Scan a QR code from the Sessions tab to pair with a Myrlin server."
+            description="Scan a QR code from the Sessions tab to pair with a PocketClaude server."
           />
         </View>
       ) : (

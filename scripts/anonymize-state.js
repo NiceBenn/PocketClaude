@@ -1,8 +1,13 @@
 #!/usr/bin/env node
+/*
+ * File  : anonymize-state.js
+ * v1.0  2026-08-10 00:52:34  Update: 默认读取 PocketClaude 状态目录
+ */
+
 /**
  * scripts/anonymize-state.js
  *
- * Anonymize a real production ~/.myrlin/workspaces.json for use as a
+ * Anonymize a real production ~/.pocketclaude/workspaces.json for use as a
  * migration test fixture. Preserves shape, IDs, timestamps, and counts;
  * redacts every field that could carry PII. Drops auth-bearing collections
  * (pushDevices, pairedDevices) entirely.
@@ -25,7 +30,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const os = require('os');
+const { getDataDir } = require('../src/utils/data-dir');
 
 /**
  * Hash an arbitrary input to the first 6 hex chars of its sha256 digest.
@@ -131,7 +136,7 @@ function main() {
   const outputArg = process.argv.indexOf('--output');
   const input = inputArg > -1
     ? process.argv[inputArg + 1]
-    : path.join(os.homedir(), '.myrlin', 'workspaces.json');
+    : path.join(getDataDir(), 'workspaces.json');
   const output = outputArg > -1
     ? process.argv[outputArg + 1]
     : path.join(__dirname, '..', 'test', 'fixtures', 'migration-v1-state.json');

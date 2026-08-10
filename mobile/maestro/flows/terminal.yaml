@@ -1,6 +1,6 @@
 # terminal.yaml - Verifies the terminal screen renders its WebView container.
 # Requires a session to be available; captures the terminal UI.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: false

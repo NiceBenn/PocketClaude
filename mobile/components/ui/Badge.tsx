@@ -10,7 +10,7 @@ import { Text, View, type ViewStyle, type TextStyle } from 'react-native';
 
 import { useTheme } from '@/hooks/useTheme';
 import { fonts } from '@/theme/fonts';
-import type { MyrlinTheme } from '@/theme/types';
+import type { PocketClaudeTheme } from '@/theme/types';
 
 /** Badge color variants */
 export type BadgeVariant = 'default' | 'success' | 'warning' | 'error' | 'info';
@@ -31,7 +31,7 @@ export interface BadgeProps {
  */
 function getBadgeColors(
   variant: BadgeVariant,
-  colors: MyrlinTheme['colors']
+  colors: PocketClaudeTheme['colors']
 ): [string, string] {
   switch (variant) {
     case 'success':

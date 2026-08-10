@@ -16,7 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useTheme } from '@/hooks/useTheme';
-import type { MyrlinTheme } from '@/theme/types';
+import type { PocketClaudeTheme } from '@/theme/types';
 
 /** Possible status values */
 export type StatusType = 'running' | 'stopped' | 'error' | 'idle';
@@ -46,7 +46,7 @@ const SIZES: Record<StatusDotSize, number> = {
  */
 function getStatusColor(
   status: StatusType,
-  colors: MyrlinTheme['colors']
+  colors: PocketClaudeTheme['colors']
 ): string {
   switch (status) {
     case 'running':

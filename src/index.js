@@ -1,6 +1,11 @@
 #!/usr/bin/env node
+/*
+ * File  : index.js
+ * v1.0  2026-08-10 00:52:34  Update: 使用 PocketClaude TUI 名称
+ */
+
 /**
- * Claude Workspace Manager (CWM)
+ * PocketClaude (CWM)
  * Lightweight terminal workspace manager for Claude Code sessions.
  *
  * Usage:

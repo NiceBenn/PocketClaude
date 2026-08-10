@@ -1,5 +1,5 @@
 /**
- * api-client.test.ts - Integration tests for MyrlinAPIClient.
+ * api-client.test.ts - Integration tests for PocketClaudeAPIClient.
  *
  * Validates that every API client method sends the correct HTTP request
  * (URL, method, headers, body) and returns properly typed responses.
@@ -13,7 +13,7 @@ jest.mock('../utils/offline', () => ({
   enqueueAction: jest.fn(),
 }));
 
-import { MyrlinAPIClient, createAPIClient } from '../services/api-client';
+import { PocketClaudeAPIClient, createAPIClient } from '../services/api-client';
 import { enqueueAction } from '../utils/offline';
 
 // ─── Test Helpers ─────────────────────────────────────────────
@@ -45,7 +45,7 @@ function mockResponse(body: any, status = 200): Response {
 
 // ─── Setup ────────────────────────────────────────────────────
 
-let client: MyrlinAPIClient;
+let client: PocketClaudeAPIClient;
 let mockFetch: jest.Mock;
 
 beforeEach(() => {
@@ -364,9 +364,9 @@ describe('Error handling', () => {
 // ─── Factory Function ─────────────────────────────────────────
 
 describe('createAPIClient', () => {
-  it('creates a MyrlinAPIClient instance', () => {
+  it('creates a PocketClaudeAPIClient instance', () => {
     const c = createAPIClient('http://localhost:3456', 'tok');
-    expect(c).toBeInstanceOf(MyrlinAPIClient);
+    expect(c).toBeInstanceOf(PocketClaudeAPIClient);
   });
 
   it('strips trailing slash from base URL', async () => {

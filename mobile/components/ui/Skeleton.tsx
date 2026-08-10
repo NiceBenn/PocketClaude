@@ -3,7 +3,7 @@
  *
  * Uses Reanimated to oscillate opacity between 0.3 and 0.7,
  * creating a pulse effect. Preferred over spinners per the
- * Myrlin design system.
+ * PocketClaude design system.
  */
 
 import React, { useEffect, useMemo } from 'react';

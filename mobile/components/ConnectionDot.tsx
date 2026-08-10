@@ -25,7 +25,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useServerStore } from '@/stores/server-store';
 import { fonts } from '@/theme/fonts';
 import type { ConnectionStatus } from '@/types/api';
-import type { MyrlinTheme } from '@/theme/types';
+import type { PocketClaudeTheme } from '@/theme/types';
 
 /** Dot diameter in pixels */
 const DOT_SIZE = 8;
@@ -57,7 +57,7 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
  */
 function getStatusColor(
   status: ConnectionStatus,
-  colors: MyrlinTheme['colors']
+  colors: PocketClaudeTheme['colors']
 ): string {
   switch (status) {
     case 'connected':

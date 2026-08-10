@@ -118,7 +118,7 @@ export default function LoginScreen() {
             },
           ]}
         >
-          {serverName || 'Myrlin Server'}
+          {serverName || 'PocketClaude Server'}
         </Text>
         <Text
           style={[

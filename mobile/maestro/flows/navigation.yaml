@@ -1,7 +1,7 @@
 # navigation.yaml - Verifies all 5 tabs are reachable via bottom tab navigation.
 # Tab labels match the titles defined in mobile/app/(tabs)/_layout.tsx:
 # Sessions, Tasks, Costs, Docs, More
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: true

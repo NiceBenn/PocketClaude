@@ -1,10 +1,15 @@
 #!/usr/bin/env node
+/*
+ * File  : watchdog.js
+ * v1.0  2026-08-10 02:09:40  Update: 优先启动 PocketClaude npm 包
+ */
+
 /**
  * User-space workbook watchdog.
  *
  * Polls http://127.0.0.1:3457 every 10 seconds. If the workbook stops
  * answering, spawns a replacement via the installed npm package
- * (matches the user's manual launch shape: node node_modules/myrlin-workbook/src/gui.js).
+ * (matches the canonical launch shape: node node_modules/pocket-claude/src/gui.js).
  * The new workbook inherits PORT=3457 from this script's env.
  *
  * Why this exists: the alpha.5 Scheduled Task fires only at boot (and
@@ -49,11 +54,15 @@ const RESTART_BURST_LIMIT = 6;
 const BACKOFF_MS = 5 * 60_000;
 
 const repoRoot = path.resolve(__dirname, '..');
-const npmGuiPath = path.join(repoRoot, 'node_modules', 'myrlin-workbook', 'src', 'gui.js');
+const npmGuiPath = path.join(repoRoot, 'node_modules', 'pocket-claude', 'src', 'gui.js');
+const legacyNpmGuiPath = path.join(repoRoot, 'node_modules', 'myrlin-workbook', 'src', 'gui.js');
 const localGuiPath = path.join(repoRoot, 'src', 'gui.js');
-// Prefer the locally-installed npm package (matches user's manual shape).
-// Fall back to the project's own src/gui.js if the npm copy is missing.
-const guiScript = fs.existsSync(npmGuiPath) ? npmGuiPath : localGuiPath;
+// Keep the old package path as a compatibility fallback for existing installs.
+const guiScript = fs.existsSync(npmGuiPath)
+  ? npmGuiPath
+  : fs.existsSync(legacyNpmGuiPath)
+    ? legacyNpmGuiPath
+    : localGuiPath;
 
 function log(msg) {
   const ts = new Date().toISOString();

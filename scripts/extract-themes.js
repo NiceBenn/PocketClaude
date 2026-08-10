@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 
+/*
+ * File  : extract-themes.js
+ * v1.0  2026-08-10 02:09:40  Update: 生成 PocketClaude theme 类型
+ */
+
 /**
  * extract-themes.js
  *
  * Reads src/web/public/styles.css and extracts all 13 Catppuccin theme
  * color definitions as CSS custom properties, then generates
- * mobile/theme/tokens.ts with fully typed MyrlinTheme objects.
+ * mobile/theme/tokens.ts with fully typed PocketClaudeTheme objects.
  *
  * Usage: node scripts/extract-themes.js
  * Output: mobile/theme/tokens.ts
@@ -39,7 +44,7 @@ const THEME_DEFS = [
 
 /**
  * CSS custom property names to extract (the direct color tokens).
- * Each maps to a key in MyrlinTheme.colors.
+ * Each maps to a key in PocketClaudeTheme.colors.
  */
 const COLOR_PROPS = [
   'base', 'mantle', 'crust',
@@ -166,7 +171,7 @@ function generateThemeObject(def, colors) {
     .map(([key, val]) => `    ${key}: '${val}',`)
     .join('\n');
 
-  return `export const ${def.mobileId}: MyrlinTheme = {
+  return `export const ${def.mobileId}: PocketClaudeTheme = {
   id: '${def.mobileId}',
   name: '${def.name}',
   isDark: ${def.isDark},
@@ -200,7 +205,7 @@ function main() {
  * Generated: ${new Date().toISOString()}
  */
 
-import type { MyrlinTheme, ThemeId } from './types';
+import type { PocketClaudeTheme, ThemeId } from './types';
 
 /**
  * Shared design tokens used by all themes.
@@ -278,7 +283,7 @@ ${themeObjects.join('\n\n')}
  * Record of all available themes, keyed by ThemeId.
  * Used by the theme store for lookup.
  */
-export const themes: Record<ThemeId, MyrlinTheme> = {
+export const themes: Record<ThemeId, PocketClaudeTheme> = {
 ${THEME_DEFS.map((d) => `  ${d.mobileId},`).join('\n')}
 };
 

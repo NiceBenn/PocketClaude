@@ -1,22 +1,17 @@
 <p align="center">
-  <img src="docs/images/logo-animated.svg" alt="Myrlin's Workbook" width="250">
+  <img src="docs/images/logo-animated.svg" alt="PocketClaude" width="250">
 </p>
-<h1 align="center">Myrlin's Workbook</h1>
+<h1 align="center">PocketClaude</h1>
 <p align="center">
-  <a href="https://www.npmjs.com/package/myrlin-workbook"><img src="https://img.shields.io/npm/v/myrlin-workbook.svg?style=flat-square" alt="npm version"></a>
-  <a href="https://www.npmjs.com/package/myrlin-workbook"><img src="https://img.shields.io/npm/dm/myrlin-workbook.svg?style=flat-square" alt="npm downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=flat-square" alt="License: AGPL-3.0"></a>
-  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node.js-18%2B-green.svg?style=flat-square" alt="Node.js 18+"></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node.js-20%2B-green.svg?style=flat-square" alt="Node.js 20+"></a>
 </p>
 
 <p align="center">
-Open-source workspace manager for AI coding CLIs. <b>Now multi-provider</b> (v1.2 alpha): Claude Code <i>and</i> ChatGPT Codex through one unified interface, with Gemini next. Multi-pane embedded terminals, cross-provider search, kanban with PR automation, cost tracking, conflict detection, per-project docs, session templates, 13 themes, <a href="#full-feature-list">and more</a>. Discovers every session across every provider, organizes them into projects. Runs in your browser, everything stays local.
+Open-source workspace manager for AI coding CLIs. Claude Code and ChatGPT Codex share one interface with multi-pane terminals, search, kanban automation, cost tracking, conflict detection, project docs, templates, and 13 themes. Everything runs locally.
 </p>
 
-<p align="center">
-  <b>v1.2 alpha:</b> <code>npm i myrlin-workbook@alpha</code> — multi-provider, off by default for existing Claude users.<br>
-  <b>v0.9 stable:</b> <code>npm i myrlin-workbook</code> — Claude-only, unchanged.
-</p>
+> PocketClaude is a customized fork of [Myrlin Workbook](https://github.com/therealarthur/myrlin-workbook) by Arthur. The original project history and AGPL-3.0-only attribution are preserved.
 
 <p align="center">
   <img src="docs/images/hero-demo.gif" alt="4-pane terminal grid with live sessions" width="800">
@@ -26,38 +21,33 @@ Open-source workspace manager for AI coding CLIs. <b>Now multi-provider</b> (v1.
 
 ## Quick Start
 
-### Try it now
-
-```bash
-npx myrlin-workbook          # Opens browser, discovers your real Claude sessions
-npx myrlin-workbook --demo   # Opens browser with sample data (no real sessions needed)
-```
-
 ### Install from source
 
 ```bash
-git clone https://github.com/therealarthur/myrlin-workbook.git
-cd myrlin-workbook
+git clone https://github.com/NiceBenn/PocketClaude.git
+cd PocketClaude
 npm install
 npm run gui                   # Real sessions
 npm run gui:demo              # Sample data
 ```
 
+After installation, the canonical CLI commands are `pocketclaude` for the web GUI and `pocketclaude-tui` for terminal mode. Legacy Myrlin CLI aliases remain available for compatibility.
+
 ### Password
 
-On first launch, a random password is generated and saved to `~/.myrlin/config.json`. This password **persists across updates, reinstalls, and npx cache clears** — you'll always use the same password.
+On first launch, a random password is generated and saved to `~/.pocketclaude/config.json`. This password **persists across updates and reinstalls** — you'll always use the same password.
 
 To set your own:
 
 ```bash
 # Option 1: Edit the config file (recommended — persists forever)
-# ~/.myrlin/config.json → { "password": "your-password-here" }
+# ~/.pocketclaude/config.json → { "password": "your-password-here" }
 
 # Option 2: Environment variable (overrides config, per-session)
-CWM_PASSWORD=mypassword npx myrlin-workbook
+CWM_PASSWORD=mypassword npm run gui
 ```
 
-Password lookup order: `CWM_PASSWORD` env var > `~/.myrlin/config.json` > `./state/config.json` > auto-generate.
+Password lookup order: `CWM_PASSWORD` env var > `~/.pocketclaude/config.json` > `./state/config.json` > auto-generate.
 
 On startup, the console prints a clickable URL with a one-time token (e.g., `http://127.0.0.1:3456?token=<random>`). Click it to auto-login — the token is single-use and expires after 60 seconds, so it's safe even if it appears in terminal logs. The token is stripped from the URL bar immediately after login.
 
@@ -75,7 +65,7 @@ On startup, the console prints a clickable URL with a one-time token (e.g., `htt
 
 | Command | Description |
 |---------|-------------|
-| `npx myrlin-workbook` | Web GUI via npx |
+| `pocketclaude` | Web GUI via installed CLI |
 | `npm run gui` | Web GUI (localhost:3456) |
 | `npm run gui:demo` | Web GUI with sample data |
 | `npm start` | TUI mode (terminal-only, blessed) |
@@ -87,13 +77,13 @@ On startup, the console prints a clickable URL with a one-time token (e.g., `htt
 
 I use Claude Code daily and had a growing list of pet peeves. Can't name sessions, so `/resume` is just picking from a list of IDs. No shift+enter for multiline. If you have a few sessions going at once, the terminal window juggling gets old fast. PC restarts and you have to reopen everything from scratch. No idea what you're spending.
 
-Got fed up and built something for it. Myrlin scans `~/.claude/projects/`, finds every session you've ever run, and you organize them into projects with embedded terminals, docs, and cost tracking. Everything runs locally, no cloud, no telemetry.
+Got fed up and built something for it. PocketClaude scans `~/.claude/projects/`, finds every session you've ever run, and you organize them into projects with embedded terminals, docs, and cost tracking. Everything runs locally, no cloud, no telemetry.
 
 ### Compared to other tools
 
-There are good tools in this space. I tried them. Here's where Myrlin fits:
+There are good tools in this space. I tried them. Here's where PocketClaude fits:
 
-| Feature | Myrlin | [ClaudeCodeUI](https://github.com/siteboon/claudecodeui) | [Opcode](https://github.com/winfunc/opcode) | [Claude Squad](https://github.com/smtg-ai/claude-squad) |
+| Feature | PocketClaude | [ClaudeCodeUI](https://github.com/siteboon/claudecodeui) | [Opcode](https://github.com/winfunc/opcode) | [Claude Squad](https://github.com/smtg-ai/claude-squad) |
 |---------|--------|-------------|--------|-------------|
 | Cost tracking | Yes | No | Yes | No |
 | Costs dashboard | Yes | No | Yes | No |
@@ -112,10 +102,10 @@ There are good tools in this space. I tried them. Here's where Myrlin fits:
 | TUI mode | Yes | No | No | No |
 | Multi-agent | Claude only | Claude+Cursor+Codex | Claude only | 5+ tools |
 | File explorer | No | Yes | No | No |
-| npx install | Yes | Yes | No | No |
+| Source install | Yes | Yes | No | No |
 | Build step required | None | Vite | Tauri | None |
 
-**What those tools do better:** ClaudeCodeUI has a file explorer and multi-agent support. Opcode is a polished desktop app with 20k stars. Claude Squad supports 5+ AI tools. Myrlin is project-first with cost tracking and per-project docs. Different approach to the same problem.
+**What those tools do better:** ClaudeCodeUI has a file explorer and multi-agent support. Opcode is a polished desktop app with 20k stars. Claude Squad supports 5+ AI tools. PocketClaude is project-first with cost tracking and per-project docs. Different approach to the same problem.
 
 ---
 
@@ -136,11 +126,11 @@ Per-session and per-workspace cost breakdown. Parses Claude's JSONL usage data, 
 
 ![Project dashboard with sessions grouped by focus](docs/images/hero-dashboard.png)
 
-Myrlin uses a 3-level organizational hierarchy:
+PocketClaude uses a 3-level organizational hierarchy:
 
 ```
 Category ("Side Projects", "Work")     -- optional top-level grouping
-  Project ("Myrlin Workbook")          -- the codebase / main container
+  Project ("PocketClaude Workbook")          -- the codebase / main container
     Focus ("UI Polish", "Backend")     -- sub-groups within a project
       Sessions                         -- Claude Code conversations
 ```
@@ -178,7 +168,7 @@ Category ("Side Projects", "Work")     -- optional top-level grouping
 
 ### td Integration (Optional)
 
-Myrlin optionally integrates with [td](https://github.com/marcus/td), a minimalist CLI task manager built for AI agent workflows. When `td` is installed and initialized in a repo, Myrlin surfaces its issues directly in the docs panel and sidebar — no context-switching to the terminal.
+PocketClaude optionally integrates with [td](https://github.com/marcus/td), a minimalist CLI task manager built for AI agent workflows. When `td` is installed and initialized in a repo, PocketClaude surfaces its issues directly in the docs panel and sidebar — no context-switching to the terminal.
 
 **Install td:**
 ```bash
@@ -242,7 +232,7 @@ Real-time warnings when two or more running sessions are editing the same files.
 
 ## Full Feature List
 
-A comprehensive list of everything Myrlin Workbook offers today.
+A comprehensive list of everything PocketClaude Workbook offers today.
 
 ### Core
 
@@ -435,10 +425,10 @@ PORT=8080 npm run gui
 npm install -g windows-build-tools
 ```
 
-### `npx myrlin-workbook` hangs on install
+### `npm install` hangs
 Same issue. node-pty is compiling. If it fails, install the C++ build tools first, then try again.
 
-**Still stuck?** Open an [issue](https://github.com/therealarthur/myrlin-workbook/issues) with your full error output and OS version.
+**Still stuck?** Open an [issue](https://github.com/NiceBenn/PocketClaude/issues) with your full error output and OS version.
 
 ---
 
@@ -448,7 +438,7 @@ Same issue. node-pty is compiling. If it fails, install the C++ build tools firs
 
 **The killer feature.** Right-click any running Claude session, select "Spinoff Tasks..." and AI extracts actionable tasks from the conversation. Each task gets a pre-filled creation form with context, relevant files, and acceptance criteria. Confirm, and each task spins off to its own worktree branch with a structured context handoff document -- not a raw conversation dump, but a spec (current state, desired state, file inventory, constraints). Tasks appear on the kanban board, run in parallel on isolated branches, and report back with PRs when done.
 
-No other tool extracts tasks from a running session's conversation. Cursor spawns agents from issues. Copilot Workspace goes issue-to-PR. Devin works sequentially. Myrlin is the first to let you take an in-progress conversation, break it into parallel autonomous tasks, and orchestrate them from a kanban board -- all with proper context engineering so each agent knows exactly what to build without the parent's full history polluting its context window.
+No other tool extracts tasks from a running session's conversation. Cursor spawns agents from issues. Copilot Workspace goes issue-to-PR. Devin works sequentially. PocketClaude is the first to let you take an in-progress conversation, break it into parallel autonomous tasks, and orchestrate them from a kanban board -- all with proper context engineering so each agent knows exactly what to build without the parent's full history polluting its context window.
 
 ### Coming Soon
 
@@ -487,20 +477,20 @@ No other tool extracts tasks from a running session's conversation. Cursor spawn
 
 ## td vs Built-in Kanban
 
-Myrlin's kanban board and `td` solve different problems and work well together.
+PocketClaude's kanban board and `td` solve different problems and work well together.
 
-| | Myrlin Kanban | td |
+| | PocketClaude Kanban | td |
 |---|---|---|
-| **Lives in** | Myrlin's state store | `.todos/` directory in the repo |
+| **Lives in** | PocketClaude's state store | `.todos/` directory in the repo |
 | **Follows git?** | No | Yes — committed alongside code |
-| **AI agent access** | Via Myrlin GUI | Via `td` CLI in any terminal |
+| **AI agent access** | Via PocketClaude GUI | Via `td` CLI in any terminal |
 | **Session isolation** | No | Yes — implementer can't approve own work |
 | **Handoff structured state** | No | Yes — `td handoff --done / --remaining / --decision` |
-| **Worktree per task** | Yes (Myrlin creates it) | Via Myrlin's "→ Worktree" button |
+| **Worktree per task** | Yes (PocketClaude creates it) | Via PocketClaude's "→ Worktree" button |
 | **PR tracking** | Yes (via gh) | No |
 | **Cross-context memory** | No | Yes — designed for AI agent workflows |
 
-**Use Myrlin's kanban** to orchestrate worktrees, track PR state, manage dependencies, and coordinate parallel agents at the project level.
+**Use PocketClaude's kanban** to orchestrate worktrees, track PR state, manage dependencies, and coordinate parallel agents at the project level.
 
 **Use td** inside those worktrees to track granular sub-tasks, log decisions, and hand off structured context to the next agent session — especially useful when a task spans multiple context windows or requires a review step by a separate session.
 

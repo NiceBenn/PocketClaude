@@ -1,7 +1,7 @@
 # theme-screenshots.yaml - Captures screenshots of all 4 Catppuccin theme flavors.
 # Navigates to Settings, switches each theme, then captures the Sessions screen
 # for visual regression comparison across Mocha, Macchiato, Frappe, and Latte.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: true

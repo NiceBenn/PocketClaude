@@ -1,6 +1,11 @@
 #!/usr/bin/env node
+/*
+ * File  : supervisor.js
+ * v1.0  2026-08-10 00:52:34  Update: 使用 PocketClaude 数据目录提示
+ */
+
 /**
- * Process supervisor for Claude Workspace Manager GUI.
+ * Process supervisor for PocketClaude GUI.
  *
  * Spawns src/gui.js as a child process and automatically restarts it
  * if it exits unexpectedly. Graceful shutdown via Ctrl+C or SIGTERM
@@ -118,7 +123,7 @@ const STABLE_THRESHOLD = 30000; // 30 seconds
 // Hard-stop guard against sub-second crash loops.
 // On 2026-05-11 the server crash-looped 10 times in 75s, calling
 // store.createTimestampedBackup() on each startup and EVICTING all clean
-// timestamped backups from ~/.myrlin/backups/. After SUBSECOND_THRESHOLD_MS
+// timestamped backups from ~/.pocketclaude/backups/. After SUBSECOND_THRESHOLD_MS
 // uptime on N consecutive restarts, write a review-lock file and refuse to
 // auto-restart. The lock must be removed manually before the supervisor
 // will retry, giving you a chance to inspect state/backups first.
@@ -187,7 +192,7 @@ function startChild() {
     if (subsecondCrashes >= MAX_SUBSECOND_CRASHES) {
       const msg = '[supervisor] ' + subsecondCrashes + ' consecutive sub-' + SUBSECOND_THRESHOLD_MS
         + 'ms crashes — refusing to restart. Likely a bad config or corrupt state. '
-        + 'Inspect ~/.myrlin/ and logs/crash.log, then delete ' + REVIEW_LOCK + ' to resume.';
+        + 'Inspect ~/.pocketclaude/ and logs/crash.log, then delete ' + REVIEW_LOCK + ' to resume.';
       try {
         fs.writeFileSync(REVIEW_LOCK,
           msg + '\nWritten at: ' + new Date().toISOString()

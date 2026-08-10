@@ -1,4 +1,4 @@
-# Claude Workspace Manager
+# PocketClaude
 
 ## CRITICAL SCOPE CONSTRAINT
 **You MUST only create, edit, and modify files within this project directory.**
@@ -51,7 +51,7 @@ This project has agent teams enabled. Use teammates for:
    - API contracts, data shapes, shared types
    - What the feature should do (requirements)
    - What it should NOT touch (constraints)
-4. **Mark the session** in TODO.md or the Myrlin Workbook UI with:
+4. **Mark the session** in TODO.md or the PocketClaude UI with:
    - What the session was created for (feature name)
    - When it was created (ISO timestamp)
    - Status (in-progress / completed / failed)
@@ -88,7 +88,7 @@ claude-workspace-manager/
 
 ## Design System (GSD Agents: READ THIS)
 
-This project uses the **Myrlin Workbook** design system. All UI/frontend work MUST follow:
+This project uses the **PocketClaude** design system. All UI/frontend work MUST follow:
 
 1. **`C:\Users\Arthur\.claude\skills\ui-ux-pro-max.md`** - Full design skill with quality gates, MCP tools, and animation system
 2. **`C:\Users\Arthur\.claude\UI_DESIGN_STRATEGY.md`** - Design philosophy and token system
@@ -103,7 +103,7 @@ This project uses the **Myrlin Workbook** design system. All UI/frontend work MU
 
 ## Mobile App Build - Orchestration Rules (NON-NEGOTIABLE)
 
-> These rules govern the Myrlin Mobile build process. Every session involved in mobile development MUST follow these.
+> These rules govern the PocketClaude Mobile build process. Every session involved in mobile development MUST follow these.
 
 ### Execution Model: Two-Tier Contract-Driven Orchestration
 

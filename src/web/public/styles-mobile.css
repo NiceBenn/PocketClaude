@@ -258,9 +258,7 @@
   position: fixed;
   inset: 0;
   z-index: 10001;
-  background: rgba(17, 17, 27, 0.5);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(17, 17, 27, 0.65);
   animation: overlay-in 0.15s ease;
 }
 
@@ -529,7 +527,7 @@
   }
 
   /* Single visible pane on mobile */
-  .terminal-grid {
+  .terminal-grid:not([hidden]) {
     display: flex !important;
     flex-direction: column !important;
     grid-template-columns: unset !important;
@@ -560,6 +558,15 @@
     overscroll-behavior: contain;
     /* Allow native vertical scrolling — compositor-thread smooth */
     touch-action: pan-y;
+    /* Force GPU compositing layer to prevent iOS canvas tile artifacts */
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
+  }
+
+  /* Ensure pane fills grid on mobile */
+  .terminal-pane.mobile-active {
+    flex: 1;
+    min-height: 0;
   }
 
   /* xterm viewport (the actual scrollable area inside xterm.js).
@@ -723,63 +730,6 @@
     opacity: 0.8;
   }
 
-  /* ── Mobile input row (replaces xterm textarea for autocorrect-safe typing) ── */
-  .terminal-mobile-input-row {
-    display: none;
-    gap: 6px;
-    padding: 6px 8px;
-    background: var(--mantle);
-    border-top: 1px solid var(--surface0);
-    flex-shrink: 0;
-    align-items: center;
-  }
-
-  .terminal-mobile-input-row.active {
-    display: flex;
-  }
-
-  .terminal-mobile-input-row input {
-    flex: 1;
-    min-width: 0;
-    height: 40px;
-    padding: 6px 12px;
-    border-radius: 8px;
-    background: var(--surface0);
-    border: 1px solid var(--surface1);
-    color: var(--text-primary);
-    font-size: 15px;
-    font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
-    outline: none;
-    -webkit-appearance: none;
-  }
-
-  .terminal-mobile-input-row input:focus {
-    border-color: var(--blue);
-    box-shadow: 0 0 0 2px rgba(137, 180, 250, 0.2);
-  }
-
-  .terminal-mobile-input-row .mobile-send-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 56px;
-    height: 40px;
-    padding: 6px 14px;
-    border-radius: 8px;
-    background: var(--green);
-    color: var(--crust);
-    border: none;
-    font-weight: 600;
-    font-size: 13px;
-    font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
-    cursor: pointer;
-    flex-shrink: 0;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .terminal-mobile-input-row .mobile-send-btn:active {
-    opacity: 0.8;
-  }
 }
 
 
@@ -965,5 +915,72 @@
   .login-card .btn {
     min-height: 48px;
     font-size: 15px;
+  }
+
+  /* Larger session items for touch */
+  .project-session-item {
+    padding: 8px 10px 8px 20px;
+    font-size: 14px;
+    min-height: 40px;
+  }
+  .project-session-size,
+  .project-session-time {
+    font-size: 12px;
+  }
+
+  /* Always show + button on touch devices (no hover state) */
+  .project-add-btn {
+    display: flex;
+    width: 28px;
+    height: 28px;
+    font-size: 18px;
+  }
+  .session-add-btn {
+    display: flex;
+    width: 24px;
+    height: 24px;
+    font-size: 16px;
+  }
+}
+
+/* CC Files — mobile: stack list above viewer */
+@media (max-width: 768px) {
+  .claudefiles-body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .cf-header-list {
+    width: auto;
+    flex: 1;
+    border-right: none;
+  }
+  .cf-header-viewer {
+    padding: 10px 12px;
+  }
+  .cf-search-input {
+    width: 120px;
+  }
+  .claudefiles-list {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--surface1);
+    max-height: 260px;
+    flex-shrink: 0;
+  }
+  .claudefiles-viewer {
+    min-height: 300px;
+  }
+  .claudefiles-content {
+    font-size: 11px;
+  }
+}
+
+/* ─── Remove expensive backdrop-filter on mobile ────────── */
+@media (max-width: 768px) {
+  .modal-overlay,
+  .sidebar-backdrop,
+  .folder-browser-overlay {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }

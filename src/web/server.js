@@ -1,5 +1,10 @@
+/*
+ * File  : server.js
+ * v1.0  2026-08-10 00:52:34  Update: 统一 PocketClaude 服务标识与数据目录
+ */
+
 /**
- * Express Web API Server for Claude Workspace Manager.
+ * Express Web API Server for PocketClaude.
  *
  * Provides a REST API for managing workspaces, sessions, and live events.
  * Serves the static frontend from ./public and exposes an SSE endpoint
@@ -24,6 +29,7 @@ const { backupFrontend, restoreFrontend, getBackupStatus } = require('./backup')
 const td = require('../core/td-adapter');
 const { getDataDir } = require('../utils/data-dir');
 const { Worker } = require('worker_threads');
+const { runPrecompute, SNAPSHOT_PATH } = require('./cost-precompute');
 
 // Plan 15-01 (DISC-03): provider registry and Claude provider object.
 // The registry resolves session.provider tags to provider objects via
@@ -113,7 +119,7 @@ function calculateSessionCostAsync(jsonlPath) {
       getCostWorker().postMessage({
         id,
         jsonlPath,
-        pricing: TOKEN_PRICING,
+        pricing: getEffectivePricing(),
         defaultPricing: DEFAULT_PRICING,
       });
     } catch (err) {
@@ -208,6 +214,7 @@ const app = express();
 
 // ─── Core Middleware ────────────────────────────────────────
 
+app.use(require('compression')());
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
@@ -309,7 +316,37 @@ app.use((req, res, next) => {
 
 // ─── Static Files ──────────────────────────────────────────
 
-app.use(express.static(path.join(__dirname, 'public')));
+// Compute a content hash of key static files at startup.
+// Injected as ?v=HASH into index.html so browsers cache aggressively (7d)
+// but automatically bust cache whenever files change and the server restarts.
+const _staticVersion = (() => {
+  const h = require('crypto').createHash('sha1');
+  const fsSync = require('fs');
+  for (const f of ['app.js', 'terminal.js', 'styles.css', 'styles-mobile.css']) {
+    try { h.update(fsSync.readFileSync(path.join(__dirname, 'public', f))); } catch (_) {}
+  }
+  return h.digest('hex').slice(0, 8);
+})();
+
+// Serve index.html dynamically so we can inject versioned asset URLs.
+// The HTML itself is marked no-store so it's always fresh on reload.
+app.get('/', (req, res) => {
+  try {
+    let html = require('fs').readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf-8');
+    html = html.replace(/(href|src)="([^"?]+\.(css|js))"/g, `$1="$2?v=${_staticVersion}"`);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(html);
+  } catch (err) {
+    res.status(500).send('Failed to load index.html');
+  }
+});
+
+app.use(express.static(path.join(__dirname, 'public'), {
+  maxAge: '1d',
+  etag: true,
+  lastModified: true,
+}));
 
 // ─── Request Logging ─────────────────────────────────────────
 
@@ -379,7 +416,7 @@ setupDeviceRoutes(app, {
 app.get('/api/server-info', (req, res) => {
   const pkg = (() => {
     try { return require(path.join(__dirname, '..', '..', 'package.json')); }
-    catch (_) { return { name: 'myrlin-workbook', version: '0.0.0' }; }
+    catch (_) { return { name: 'pocket-claude', version: '0.0.0' }; }
   })();
   const port = req.socket.localPort || 3456;
   const store = getStore();
@@ -388,7 +425,7 @@ app.get('/api/server-info', (req, res) => {
   const runningCount = sessions.filter(s => s.status === 'running').length;
 
   return res.json({
-    name: pkg.name || 'myrlin-workbook',
+    name: pkg.name || 'pocket-claude',
     version: pkg.version || '0.0.0',
     platform: process.platform,
     uptime: process.uptime(),
@@ -456,7 +493,7 @@ app.get('/api/mobile/sync', requireAuth, (req, res) => {
 
   res.json({
     server: {
-      name: state.settings?.serverName || 'Myrlin Workbook',
+      name: state.settings?.serverName || 'PocketClaude',
       version: require('../../package.json').version,
       uptime: Math.floor(process.uptime()),
     },
@@ -789,7 +826,7 @@ app.delete('/api/workspaces/:id/docs/:section/:index', requireAuth, (req, res) =
 // ──────────────────────────────────────────────────────────
 //  PINNED NOTES
 //  Per-session pinned note indices, persisted as JSON files
-//  under ~/.myrlin/pinned-notes/{workspaceId}.json
+//  under ~/.pocketclaude/pinned-notes/{workspaceId}.json
 //  Format: { [sessionId]: [noteIndex, ...] }
 // ──────────────────────────────────────────────────────────
 
@@ -933,7 +970,7 @@ app.get('/api/workspaces/:id/pinned-notes/:sessionId', requireAuth, (req, res) =
 
 // ──────────────────────────────────────────────────────────
 //  TD TASK INTEGRATION
-//  These endpoints bridge myrlin's docs panel to the `td` CLI
+//  These endpoints bridge PocketClaude's docs panel to the `td` CLI
 //  (github.com/marcus/td). All td commands run in the context
 //  of the workspace's configured repo directory (tdRepoDir).
 // ──────────────────────────────────────────────────────────
@@ -1607,7 +1644,7 @@ app.put('/api/sessions/:id/provider-settings', requireAuth, (req, res) => {
   }
 
   // Provider resolution. Three sources, priority high → low:
-  //   1. session.provider when a Myrlin store record exists (authoritative).
+  //   1. session.provider when a PocketClaude store record exists (authoritative).
   //   2. req.body.provider when the caller explicitly tags an ad-hoc session
   //      (the typical Codex Desktop right-click-opened pane case where
   //      :id is the Codex UUID and no store record exists).
@@ -1619,7 +1656,7 @@ app.put('/api/sessions/:id/provider-settings', requireAuth, (req, res) => {
     providerId = session.provider || 'claude'; // gsd:provider-literal-allowed (back-compat default for un-tagged legacy sessions)
   } else if (typeof req.body.provider === 'string' && /^[a-z][a-z0-9_-]{0,32}$/.test(req.body.provider)) {
     // alpha.6 ad-hoc fallback: allow per-(provider, upstream-uuid) settings
-    // for discovered sessions that have no Myrlin store entry yet.
+    // for discovered sessions that have no PocketClaude store entry yet.
     providerId = req.body.provider;
     isAdHoc = true;
     // The url :id must look like a safe upstream session id (the same
@@ -1967,7 +2004,7 @@ app.get('/api/discover', requireAuth, async (req, res) => {
 
   // Plan 22-01: include ad-hoc provider-settings keyed by upstream
   // session UUID so the bottom status strip can hydrate on first render
-  // for discovered Codex Desktop sessions that have no Myrlin store
+  // for discovered Codex Desktop sessions that have no PocketClaude store
   // record. The frontend reads state.adHocProviderSettings from this
   // field; only `codex` carries data today, but the shape is open for
   // future providers (gemini, etc.).
@@ -3054,28 +3091,36 @@ Rules:
  * Cache write = 5-minute cache (1.25× base input). Cache read = 0.10× base input.
  * Last verified: 2026-02-12
  */
+// Prices in RMB per million tokens
 const TOKEN_PRICING = {
   // Current models
-  'claude-opus-4-6':            { input: 5,    output: 25,   cacheWrite: 6.25,  cacheRead: 0.50 },
-  'claude-opus-4-5-20251101':   { input: 5,    output: 25,   cacheWrite: 6.25,  cacheRead: 0.50 },
-  'claude-opus-4-5':            { input: 5,    output: 25,   cacheWrite: 6.25,  cacheRead: 0.50 },
-  'claude-sonnet-4-5-20250929': { input: 3,    output: 15,   cacheWrite: 3.75,  cacheRead: 0.30 },
-  'claude-sonnet-4-5':          { input: 3,    output: 15,   cacheWrite: 3.75,  cacheRead: 0.30 },
-  'claude-haiku-4-5-20251001':  { input: 1,    output: 5,    cacheWrite: 1.25,  cacheRead: 0.10 },
-  'claude-haiku-4-5':           { input: 1,    output: 5,    cacheWrite: 1.25,  cacheRead: 0.10 },
-  // Legacy models (still usable)
-  'claude-opus-4-1-20250805':   { input: 15,   output: 75,   cacheWrite: 18.75, cacheRead: 1.50 },
-  'claude-opus-4-1':            { input: 15,   output: 75,   cacheWrite: 18.75, cacheRead: 1.50 },
-  'claude-opus-4-20250514':     { input: 15,   output: 75,   cacheWrite: 18.75, cacheRead: 1.50 },
-  'claude-opus-4-0':            { input: 15,   output: 75,   cacheWrite: 18.75, cacheRead: 1.50 },
-  'claude-sonnet-4-20250514':   { input: 3,    output: 15,   cacheWrite: 3.75,  cacheRead: 0.30 },
-  'claude-sonnet-4-0':          { input: 3,    output: 15,   cacheWrite: 3.75,  cacheRead: 0.30 },
-  'claude-3-7-sonnet-20250219': { input: 3,    output: 15,   cacheWrite: 3.75,  cacheRead: 0.30 },
-  'claude-3-5-haiku-20241022':  { input: 0.80, output: 4,    cacheWrite: 1.00,  cacheRead: 0.08 },
-  'claude-3-haiku-20240307':    { input: 0.25, output: 1.25, cacheWrite: 0.30,  cacheRead: 0.03 },
+  'claude-opus-4-7':            { input: 108,  output: 540,  cacheWrite: 135,   cacheRead: 10.8  },
+  'claude-opus-4-6':            { input: 36,   output: 180,  cacheWrite: 45,    cacheRead: 3.6   },
+  'claude-opus-4-5-20251101':   { input: 36,   output: 180,  cacheWrite: 45,    cacheRead: 3.6   },
+  'claude-opus-4-5':            { input: 36,   output: 180,  cacheWrite: 45,    cacheRead: 3.6   },
+  'claude-sonnet-4-6':          { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
+  'claude-sonnet-4-5-20250929': { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
+  'claude-sonnet-4-5':          { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
+  'claude-haiku-4-5-20251001':  { input: 7.2,  output: 36,   cacheWrite: 9,     cacheRead: 0.72  },
+  'claude-haiku-4-5':           { input: 7.2,  output: 36,   cacheWrite: 9,     cacheRead: 0.72  },
+  // Legacy models
+  'claude-opus-4-1-20250805':   { input: 108,  output: 540,  cacheWrite: 135,   cacheRead: 10.8  },
+  'claude-opus-4-1':            { input: 108,  output: 540,  cacheWrite: 135,   cacheRead: 10.8  },
+  'claude-opus-4-20250514':     { input: 108,  output: 540,  cacheWrite: 135,   cacheRead: 10.8  },
+  'claude-opus-4-0':            { input: 108,  output: 540,  cacheWrite: 135,   cacheRead: 10.8  },
+  'claude-sonnet-4-20250514':   { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
+  'claude-sonnet-4-0':          { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
+  'claude-3-7-sonnet-20250219': { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
+  'claude-3-5-haiku-20241022':  { input: 5.76, output: 28.8, cacheWrite: 7.2,   cacheRead: 0.576 },
+  'claude-3-haiku-20240307':    { input: 1.8,  output: 9,    cacheWrite: 2.16,  cacheRead: 0.216 },
 };
-// Default to Sonnet pricing for unknown models
-const DEFAULT_PRICING = { input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.30 };
+// Default to Sonnet pricing for unknown models (RMB per million tokens)
+const DEFAULT_PRICING = { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0 };
+
+function getEffectivePricing() {
+  try { const c = getStore().settings.customPricing; if (c) return { ...TOKEN_PRICING, ...c }; } catch (_) {}
+  return TOKEN_PRICING;
+}
 
 /** In-memory cost cache: keyed by sessionId, stores { mtime, result } */
 const _costCache = new Map();
@@ -3193,7 +3238,7 @@ function calculateSessionCost(jsonlPath) {
       modelBreakdown[model].cacheRead += cacheReadTokens;
 
       // Calculate per-message cost and add to model total
-      const pricing = TOKEN_PRICING[model] || DEFAULT_PRICING;
+      const pricing = getEffectivePricing()[model] || DEFAULT_PRICING;
       const msgCost =
         (inputTokens / 1_000_000) * pricing.input +
         (outputTokens / 1_000_000) * pricing.output +
@@ -3215,7 +3260,7 @@ function calculateSessionCost(jsonlPath) {
   // Calculate total costs using weighted model pricing
   const cost = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 0 };
   for (const [model, breakdown] of Object.entries(modelBreakdown)) {
-    const pricing = TOKEN_PRICING[model] || DEFAULT_PRICING;
+    const pricing = getEffectivePricing()[model] || DEFAULT_PRICING;
     cost.input += (breakdown.input / 1_000_000) * pricing.input;
     cost.output += (breakdown.output / 1_000_000) * pricing.output;
     cost.cacheWrite += (breakdown.cacheWrite / 1_000_000) * pricing.cacheWrite;
@@ -3280,7 +3325,7 @@ app.get('/api/sessions/:id/cost', requireAuth, (req, res) => {
     }
   }
 
-  // Last resort: try the Myrlin session ID directly (unlikely to match, but try)
+  // Last resort: try the PocketClaude session ID directly (unlikely to match, but try)
   if (!jsonlPath && !resumeSessionId) {
     jsonlPath = provider ? provider.findArtifactPath(req.params.id) : null;
     resumeSessionId = req.params.id;
@@ -3734,93 +3779,328 @@ app.get('/api/workspaces/:id/analytics', requireAuth, (req, res) => {
 // ──────────────────────────────────────────────────────────
 
 /**
+ * Build dashboard response from the pre-computed snapshot for week/month/all.
+ */
+function buildDashboardFromSnapshot(period) {
+  let snap;
+  try {
+    snap = JSON.parse(fs.readFileSync(SNAPSHOT_PATH, 'utf8'));
+  } catch (_) {
+    snap = runPrecompute();
+  }
+
+  const { daily, monthly, sessions, modelBreakdown } = snap;
+  const now = new Date();
+
+  function fmtDate(d) {
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+  function r3(v) { return Math.round(v * 1000) / 1000; }
+
+  const todayStr = fmtDate(now);
+
+  // ── Cutoff strings (local date) ──────────────────────────────────────────
+  let cutoffStr = null, lastWeekStartStr = null, lastWeekEndStr = null;
+  if (period === 'week') {
+    const daysFromMonday = now.getDay() === 0 ? 6 : now.getDay() - 1;
+    const monday = new Date(now);
+    monday.setDate(now.getDate() - daysFromMonday);
+    monday.setHours(0, 0, 0, 0);
+    cutoffStr = fmtDate(monday);
+    const lastMonday = new Date(monday);
+    lastMonday.setDate(monday.getDate() - 7);
+    lastWeekStartStr = fmtDate(lastMonday);
+    lastWeekEndStr   = cutoffStr;
+  } else if (period === 'month') {
+    cutoffStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
+  }
+
+  // ── Aggregate period totals from daily buckets ───────────────────────────
+  let periodCost = 0, periodMessages = 0, periodCacheSavings = 0;
+  const periodTokens = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
+  const allLatencies = [];
+
+  if (period === 'all') {
+    for (const d of Object.values(daily)) {
+      periodCost         += d.cost;
+      periodMessages     += d.messages;
+      periodCacheSavings += d.cacheSavings;
+      periodTokens.input      += d.tokens.input;
+      periodTokens.output     += d.tokens.output;
+      periodTokens.cacheWrite += d.tokens.cacheWrite;
+      periodTokens.cacheRead  += d.tokens.cacheRead;
+      allLatencies.push(...d.latencies);
+    }
+  } else {
+    for (const [date, d] of Object.entries(daily)) {
+      if (date < cutoffStr || date > todayStr) continue;
+      periodCost         += d.cost;
+      periodMessages     += d.messages;
+      periodCacheSavings += d.cacheSavings;
+      periodTokens.input      += d.tokens.input;
+      periodTokens.output     += d.tokens.output;
+      periodTokens.cacheWrite += d.tokens.cacheWrite;
+      periodTokens.cacheRead  += d.tokens.cacheRead;
+      allLatencies.push(...d.latencies);
+    }
+  }
+
+  allLatencies.sort((a, b) => a - b);
+  const p90LatencyMs   = allLatencies.length > 0 ? allLatencies[Math.floor(allLatencies.length * 0.9)] : null;
+  const totalCost      = sessions.reduce((s, sess) => s + sess.cost, 0);
+
+  // ── WoW (week only) ───────────────────────────────────────────────────────
+  let wowChange = null, lastWeekCost = 0;
+  if (period === 'week' && lastWeekStartStr) {
+    for (const [date, d] of Object.entries(daily)) {
+      if (date >= lastWeekStartStr && date < lastWeekEndStr) lastWeekCost += d.cost;
+    }
+    if (lastWeekCost > 0) {
+      wowChange = Math.round(((periodCost - lastWeekCost) / lastWeekCost) * 10000) / 100;
+    }
+  }
+
+  // ── Timeline ──────────────────────────────────────────────────────────────
+  let timeline = [];
+  if (period === 'all') {
+    timeline = Object.entries(monthly)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([ym, m]) => ({ date: ym, cost: r3(m.cost), messages: m.messages, tokens: Math.round(m.tokens.cacheRead) }));
+  } else if (period === 'week') {
+    const daysFromMonday = now.getDay() === 0 ? 6 : now.getDay() - 1;
+    for (let i = 0; i <= daysFromMonday; i++) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - daysFromMonday + i);
+      d.setHours(0, 0, 0, 0);
+      const ds = fmtDate(d);
+      const b = daily[ds];
+      timeline.push({ date: ds, cost: b ? r3(b.cost) : 0, messages: b ? b.messages : 0, tokens: b ? Math.round(b.tokens.cacheRead) : 0 });
+    }
+  } else if (period === 'month') {
+    for (let day = 1; day <= now.getDate(); day++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), day);
+      const ds = fmtDate(d);
+      const b = daily[ds];
+      timeline.push({ date: ds, cost: b ? r3(b.cost) : 0, messages: b ? b.messages : 0, tokens: b ? Math.round(b.tokens.cacheRead) : 0 });
+    }
+  }
+
+  // ── Model breakdown from period daily buckets ─────────────────────────────
+  const periodModelAgg = {};
+  for (const [date, d] of Object.entries(daily)) {
+    if (period !== 'all' && (date < cutoffStr || date > todayStr)) continue;
+    for (const [model, m] of Object.entries(d.modelBreakdown || {})) {
+      if (!periodModelAgg[model]) periodModelAgg[model] = { cost: 0, tokens: 0 };
+      periodModelAgg[model].cost   += m.cost   || 0;
+      periodModelAgg[model].tokens += m.tokens || 0;
+    }
+  }
+  const totalCostForPct = Object.values(periodModelAgg).reduce((s, m) => s + m.cost, 0) || 1;
+  const byModel = Object.entries(periodModelAgg)
+    .map(([model, m]) => ({ model, cost: r3(m.cost), tokens: Math.round(m.tokens), pct: Math.round((m.cost / totalCostForPct) * 100) }))
+    .sort((a, b) => b.cost - a.cost);
+
+  // ── Sessions filtered by period ───────────────────────────────────────────
+  const cutoffTs = cutoffStr ? cutoffStr + 'T00:00:00' : null;
+  const periodSessions = sessions
+    .filter(s => !cutoffTs || (s.lastMessage && s.lastMessage >= cutoffTs))
+    .map(s => {
+      const projectLabel = s.cwd && s.cwd !== 'unknown'
+        ? s.cwd.split('/').slice(-2).join('/')
+        : 'unknown';
+      return {
+        ...s,
+        id: s.sessionId,
+        name: s.slug || s.sessionId,
+        workspaceName: projectLabel,
+        messageCount: s.messages,
+        model: (s.models && s.models[0]) || 'unknown',
+        provider: 'claude', // gsd:provider-literal-allowed
+      };
+    });
+
+  const periodCostR = r3(periodCost);
+  return {
+    period,
+    summary: {
+      totalCost: r3(totalCost),
+      totalTokens: periodTokens,
+      periodCost: periodCostR,
+      messageCount: periodMessages,
+      cacheSavings: r3(periodCacheSavings),
+      p90LatencyMs,
+      p90SampleCount: allLatencies.length,
+      wowChange,
+      lastWeekCost: r3(lastWeekCost),
+      monthlyBudget: 2000,
+      burnRate: period === 'month' ? Math.round((periodCostR / 2000) * 10000) / 100 : null,
+    },
+    timeline,
+    byModel,
+    byWorkspace: [],
+    sessions: periodSessions,
+  };
+}
+
+app.post('/api/cost/recompute', requireAuth, (req, res) => {
+  try {
+    runPrecompute();
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get('/api/pricing', requireAuth, (req, res) => {
+  res.json({ pricing: getEffectivePricing(), defaultPricing: DEFAULT_PRICING });
+});
+
+app.put('/api/pricing', requireAuth, (req, res) => {
+  const { pricing } = req.body;
+  if (!pricing || typeof pricing !== 'object') return res.status(400).json({ error: 'invalid' });
+  getStore().updateSettings({ customPricing: pricing });
+  res.json({ ok: true });
+});
+
+/**
  * GET /api/cost/dashboard?period=week
- * Returns aggregated cost dashboard data: summary, timeline, model/workspace
- * breakdowns, and per-session costs. Used by the Costs tab.
+ * Returns aggregated cost dashboard data: summary, timeline, model/project
+ * breakdowns, and per-session costs. Scans ~/.claude/projects/ directly.
  * @param {string} [period=week] - One of: day, week, month, all
  */
 app.get('/api/cost/dashboard', requireAuth, async (req, res) => {
   try {
     const period = req.query.period || 'week';
-    const store = getStore();
-    const allWorkspaces = store.getAllWorkspacesList();
 
-    // Period cutoff calculation
-    const now = Date.now();
-    const periodMs = {
-      day: 24 * 60 * 60 * 1000,
-      week: 7 * 24 * 60 * 60 * 1000,
-      month: 30 * 24 * 60 * 60 * 1000,
-      all: Infinity,
-    };
-    const cutoffMs = periodMs[period] || periodMs.week;
-    const cutoffDate = cutoffMs === Infinity ? null : new Date(now - cutoffMs).toISOString();
+    // week / month / all → read pre-computed snapshot (fast path)
+    // Refresh snapshot whenever any JSONL file is newer than the snapshot.
+    if (period !== 'day') {
+      try {
+        const snapMtime = fs.statSync(SNAPSHOT_PATH).mtimeMs;
+        const claudeDir = path.join(os.homedir(), '.claude', 'projects');
+        let needRefresh = false;
+        outer: for (const dir of fs.readdirSync(claudeDir)) {
+          const dirPath = path.join(claudeDir, dir);
+          try {
+            if (!fs.statSync(dirPath).isDirectory()) continue;
+            for (const f of fs.readdirSync(dirPath)) {
+              if (!f.endsWith('.jsonl')) continue;
+              if (fs.statSync(path.join(dirPath, f)).mtimeMs > snapMtime) { needRefresh = true; break outer; }
+            }
+          } catch (_) {}
+        }
+        if (needRefresh) runPrecompute();
+      } catch (_) {
+        try { runPrecompute(); } catch (_2) {}
+      }
+      return res.json(buildDashboardFromSnapshot(period));
+    }
 
-    // Phase 1: resolve cost data for all sessions (async for cache misses)
-    const sessionEntries = []; // { session, workspace, costData }
-    const pending = [];
+    const claudeProjectsDir = path.join(os.homedir(), '.claude', 'projects');
 
-    for (const workspace of allWorkspaces) {
-      const sessions = store.getWorkspaceSessions(workspace.id);
-      for (const session of sessions) {
-        const resumeSessionId = session.resumeSessionId;
-        if (!resumeSessionId) continue;
-        // Plan 15-01 (DISC-03): dispatch through provider abstraction.
-        const provider = getProviderForSession(session);
-        const jsonlPath = provider ? provider.findArtifactPath(resumeSessionId) : null;
-        if (!jsonlPath) continue;
+    // Period cutoff: today 00:00:00 local time
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const cutoffDate = today.toISOString();
 
-        try {
-          const stat = fs.statSync(jsonlPath);
-          if (stat.size >= 500 * 1024 * 1024) continue;
-          const mtimeMs = stat.mtimeMs;
-          const cached = _costCache.get(resumeSessionId);
-          const cacheNow = Date.now();
-
-          if (cached && cached.mtimeMs === mtimeMs && (cacheNow - cached.timestamp) < COST_CACHE_TTL) {
-            sessionEntries.push({ session, workspace, costData: cached.result });
-          } else {
-            // Queue async calculation and push a placeholder
-            const idx = sessionEntries.length;
-            sessionEntries.push({ session, workspace, costData: null });
-            pending.push(
-              calculateSessionCostAsync(jsonlPath).catch(() => {
-                // Fallback to sync if worker fails
-                return calculateSessionCost(jsonlPath);
-              }).then(costData => {
-                const result = { sessionId: session.id, resumeSessionId, ...costData };
-                _costCache.set(resumeSessionId, { mtimeMs, timestamp: cacheNow, result });
-                sessionEntries[idx].costData = result;
-              }).catch(() => {})
-            );
-          }
-        } catch (_) {}
+    // Read first 16KB of a JSONL to extract cwd and slug without loading the full file
+    function readJsonlMeta(jsonlPath) {
+      try {
+        const fd = fs.openSync(jsonlPath, 'r');
+        const buf = Buffer.alloc(16384);
+        const bytesRead = fs.readSync(fd, buf, 0, 16384, 0);
+        fs.closeSync(fd);
+        const lines = buf.slice(0, bytesRead).toString('utf-8').split('\n');
+        let cwd = null, slug = null;
+        for (const line of lines.slice(0, 15)) {
+          try {
+            const e = JSON.parse(line);
+            if (e.cwd && !cwd) cwd = e.cwd;
+            if (e.aiTitle && !slug) slug = e.aiTitle;
+            if (cwd && slug) break;
+          } catch (_) {}
+        }
+        return { cwd, slug };
+      } catch (_) {
+        return { cwd: null, slug: null };
       }
     }
 
-    // Wait for all async calculations off the main thread
+    // Scan all .jsonl files under ~/.claude/projects/
+    const fileEntries = [];
+    try {
+      const projectDirs = fs.readdirSync(claudeProjectsDir);
+      for (const projectDir of projectDirs) {
+        const projectPath = path.join(claudeProjectsDir, projectDir);
+        try {
+          if (!fs.statSync(projectPath).isDirectory()) continue;
+          const files = fs.readdirSync(projectPath).filter(f => f.endsWith('.jsonl'));
+          for (const file of files) {
+            const jsonlPath = path.join(projectPath, file);
+            const sessionId = file.replace('.jsonl', '');
+            const meta = readJsonlMeta(jsonlPath);
+            fileEntries.push({ jsonlPath, sessionId, cwd: meta.cwd, slug: meta.slug });
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    // Calculate costs for all files in parallel (with cache)
+    const sessionEntries = [];
+    const pending = [];
+
+    for (const entry of fileEntries) {
+      const { jsonlPath, sessionId } = entry;
+      try {
+        const stat = fs.statSync(jsonlPath);
+        if (stat.size >= 500 * 1024 * 1024) continue;
+        const mtimeMs = stat.mtimeMs;
+        const cached = _costCache.get(sessionId);
+        const cacheNow = Date.now();
+        const idx = sessionEntries.length;
+        sessionEntries.push({ ...entry, costData: null });
+
+        if (cached && cached.mtimeMs === mtimeMs && (cacheNow - cached.timestamp) < COST_CACHE_TTL) {
+          sessionEntries[idx].costData = cached.result;
+        } else {
+          pending.push(
+            calculateSessionCostAsync(jsonlPath)
+              .catch(() => calculateSessionCost(jsonlPath))
+              .then(costData => {
+                const result = { sessionId, ...costData };
+                _costCache.set(sessionId, { mtimeMs, timestamp: cacheNow, result });
+                sessionEntries[idx].costData = result;
+              }).catch(() => {})
+          );
+        }
+      } catch (_) {}
+    }
+
     if (pending.length > 0) await Promise.all(pending);
 
-    // Phase 2: aggregate all cost data (pure arithmetic, no I/O)
+    // Aggregate
     const allSessionCosts = [];
     const dailyCosts = {};
     const modelAgg = {};
-    const workspaceAgg = {};
+    const projectAgg = {};
     let totalCost = 0;
     let totalTokens = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
-    let totalMessages = 0;
     let periodCost = 0;
+    let periodMessages = 0;
+    let periodTokens = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
 
-    for (const { session, workspace, costData } of sessionEntries) {
+    for (const { sessionId, cwd, slug, costData } of sessionEntries) {
       if (!costData) continue;
 
-      if (!workspaceAgg[workspace.id]) {
-        workspaceAgg[workspace.id] = { id: workspace.id, name: workspace.name, cost: 0, sessionCount: 0 };
+      const projectKey = cwd || 'unknown';
+      const projectLabel = cwd ? cwd.split('/').slice(-2).join('/') : 'unknown';
+
+      if (!projectAgg[projectKey]) {
+        projectAgg[projectKey] = { id: projectKey, name: projectLabel, cost: 0, sessionCount: 0 };
       }
 
       const sessionCost = costData.cost ? costData.cost.total : 0;
       totalCost += sessionCost;
-      totalMessages += costData.messageCount || 0;
 
       if (costData.tokens) {
         totalTokens.input += costData.tokens.input || 0;
@@ -3829,89 +4109,205 @@ app.get('/api/cost/dashboard', requireAuth, async (req, res) => {
         totalTokens.cacheRead += costData.tokens.cacheRead || 0;
       }
 
-      workspaceAgg[workspace.id].cost += sessionCost;
-      workspaceAgg[workspace.id].sessionCount++;
+      projectAgg[projectKey].cost += sessionCost;
+      projectAgg[projectKey].sessionCount++;
 
-      if (costData.modelBreakdown) {
+      if (costData.turnCosts && costData.turnCosts.length > 0) {
+        for (const turn of costData.turnCosts) {
+          if (!turn.ts || !turn.model) continue;
+          if (cutoffDate && turn.ts < cutoffDate) continue;
+          if (!modelAgg[turn.model]) modelAgg[turn.model] = { model: turn.model, cost: 0, tokens: 0 };
+          modelAgg[turn.model].cost   += turn.cost  || 0;
+          modelAgg[turn.model].tokens += (turn.input || 0) + (turn.output || 0) + (turn.cacheWrite || 0) + (turn.cacheRead || 0);
+        }
+      } else if (costData.modelBreakdown) {
         for (const [model, breakdown] of Object.entries(costData.modelBreakdown)) {
-          if (!modelAgg[model]) {
-            modelAgg[model] = { model, cost: 0, tokens: 0 };
-          }
-          modelAgg[model].cost += breakdown.cost || 0;
+          if (!modelAgg[model]) modelAgg[model] = { model, cost: 0, tokens: 0 };
+          modelAgg[model].cost   += breakdown.cost || 0;
           modelAgg[model].tokens += (breakdown.input || 0) + (breakdown.output || 0) +
             (breakdown.cacheWrite || 0) + (breakdown.cacheRead || 0);
         }
       }
 
-      const samples = costData.quota ? costData.quota.contextGrowth : [];
-      if (samples && samples.length > 0) {
-        const perMsgCost = costData.messageCount > 0
-          ? sessionCost / costData.messageCount : 0;
-        for (const sample of samples) {
-          if (!sample.ts) continue;
-          const dayKey = sample.ts.substring(0, 10);
-          if (!dailyCosts[dayKey]) {
-            dailyCosts[dayKey] = { date: dayKey, cost: 0, tokens: 0, messages: 0 };
-          }
-          dailyCosts[dayKey].cost += perMsgCost;
-          dailyCosts[dayKey].tokens += sample.tokens || 0;
-          dailyCosts[dayKey].messages++;
+      // Build timeline and period totals: attribute each turn's cost to its actual timestamp.
+      const hasTurnCosts = costData.turnCosts && costData.turnCosts.length > 0;
+
+      // ── Timeline (hourly buckets) ──────────────────────────────────────────
+      if (hasTurnCosts) {
+        for (const turn of costData.turnCosts) {
+          if (!turn.ts) continue;
+          if (cutoffDate && turn.ts < cutoffDate) continue;
+          const d = new Date(turn.ts);
+          const ymd = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+          const timeKey = `${ymd}T${String(d.getHours()).padStart(2,'0')}`;
+          if (!dailyCosts[timeKey]) dailyCosts[timeKey] = { date: timeKey, cost: 0, tokens: 0, messages: 0 };
+          dailyCosts[timeKey].cost += turn.cost || 0;
+          dailyCosts[timeKey].tokens += (turn.input || 0) + (turn.output || 0) + (turn.cacheWrite || 0) + (turn.cacheRead || 0);
+          dailyCosts[timeKey].messages++;
+        }
+      } else if (sessionCost > 0) {
+        // Fallback: no turnCosts, place session total at lastMessage timestamp
+        const ts = costData.lastMessage || costData.firstMessage;
+        if (ts && (!cutoffDate || ts >= cutoffDate)) {
+          const d = new Date(ts);
+          const ymd = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+          const timeKey = `${ymd}T${String(d.getHours()).padStart(2,'0')}`;
+          if (!dailyCosts[timeKey]) dailyCosts[timeKey] = { date: timeKey, cost: 0, tokens: 0, messages: 0 };
+          dailyCosts[timeKey].cost += sessionCost;
+          dailyCosts[timeKey].messages += costData.messageCount || 0;
+        }
+      }
+      // Compaction events → attribute to their own timestamps
+      for (const ev of (costData.compactionEvents || [])) {
+        if (!ev.ts) continue;
+        if (cutoffDate && ev.ts < cutoffDate) continue;
+        const p = getEffectivePricing()[ev.model] || DEFAULT_PRICING;
+        const evCost = (ev.preTokens / 1_000_000) * p.input + (ev.postTokens / 1_000_000) * p.output;
+        if (!evCost) continue;
+        const d = new Date(ev.ts);
+        const ymd = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+        const timeKey = `${ymd}T${String(d.getHours()).padStart(2,'0')}`;
+        if (!dailyCosts[timeKey]) dailyCosts[timeKey] = { date: timeKey, cost: 0, tokens: 0, messages: 0 };
+        dailyCosts[timeKey].cost += evCost;
+        dailyCosts[timeKey].tokens += (ev.preTokens || 0) + (ev.postTokens || 0);
+      }
+
+      // ── Period totals ──────────────────────────────────────────────────────
+      if (!cutoffDate) {
+        periodCost += sessionCost;
+        periodMessages += costData.messageCount || 0;
+        if (costData.tokens) {
+          periodTokens.input += costData.tokens.input || 0;
+          periodTokens.output += costData.tokens.output || 0;
+          periodTokens.cacheWrite += costData.tokens.cacheWrite || 0;
+          periodTokens.cacheRead += costData.tokens.cacheRead || 0;
+        }
+      } else if (hasTurnCosts) {
+        // Exact per-turn summation
+        for (const turn of costData.turnCosts) {
+          if (!turn.ts || turn.ts < cutoffDate) continue;
+          periodCost += turn.cost || 0;
+          periodMessages++;
+          periodTokens.input += turn.input || 0;
+          periodTokens.output += turn.output || 0;
+          periodTokens.cacheWrite += turn.cacheWrite || 0;
+          periodTokens.cacheRead += turn.cacheRead || 0;
+        }
+        // Compaction events in period
+        for (const ev of (costData.compactionEvents || [])) {
+          if (!ev.ts || ev.ts < cutoffDate) continue;
+          const p = getEffectivePricing()[ev.model] || DEFAULT_PRICING;
+          const evCost = (ev.preTokens / 1_000_000) * p.input + (ev.postTokens / 1_000_000) * p.output;
+          periodCost += evCost;
+          periodTokens.input += ev.preTokens || 0;
+          periodTokens.output += ev.postTokens || 0;
+        }
+      } else if (costData.lastMessage && costData.lastMessage >= cutoffDate) {
+        // Fallback: no turnCosts, include entire session
+        periodCost += sessionCost;
+        periodMessages += costData.messageCount || 0;
+        if (costData.tokens) {
+          periodTokens.input += costData.tokens.input || 0;
+          periodTokens.output += costData.tokens.output || 0;
+          periodTokens.cacheWrite += costData.tokens.cacheWrite || 0;
+          periodTokens.cacheRead += costData.tokens.cacheRead || 0;
         }
       }
 
-      if (!cutoffDate) {
-        periodCost += sessionCost;
-      } else if (samples && samples.length > 0 && costData.messageCount > 0) {
-        const perMsgCost = sessionCost / costData.messageCount;
-        let periodMessages = 0;
-        for (const sample of samples) {
-          if (sample.ts && sample.ts >= cutoffDate) periodMessages++;
+      // Period-specific cost and message count from turnCosts
+      let sessionPeriodCost = 0, sessionPeriodMsgs = 0;
+      let sessionPeriodLastActive = null;
+      const modelCostInPeriod = {};
+      if (costData.turnCosts && costData.turnCosts.length > 0) {
+        for (const turn of costData.turnCosts) {
+          if (!turn.ts) continue;
+          if (cutoffDate && turn.ts < cutoffDate) continue;
+          sessionPeriodCost += turn.cost || 0;
+          sessionPeriodMsgs++;
+          if (!sessionPeriodLastActive || turn.ts > sessionPeriodLastActive) sessionPeriodLastActive = turn.ts;
+          if (turn.model && (turn.cost || 0) > 0) {
+            modelCostInPeriod[turn.model] = (modelCostInPeriod[turn.model] || 0) + (turn.cost || 0);
+          }
         }
-        periodCost += perMsgCost * periodMessages;
-      } else if (costData.lastMessage && costData.lastMessage >= cutoffDate) {
-        periodCost += sessionCost;
+      } else if (cutoffDate) {
+        // Fallback: proportional estimate
+        if (costData.responseTimes && costData.responseTimes.length > 0) {
+          for (const rt of costData.responseTimes) {
+            if (rt.ts && rt.ts >= cutoffDate) sessionPeriodMsgs++;
+          }
+          sessionPeriodCost = (sessionCost / costData.messageCount) * sessionPeriodMsgs;
+        } else if (costData.lastMessage && costData.lastMessage >= cutoffDate) {
+          sessionPeriodCost = sessionCost;
+          sessionPeriodMsgs = costData.messageCount || 0;
+        }
+      } else {
+        sessionPeriodCost = sessionCost;
+        sessionPeriodMsgs = costData.messageCount || 0;
       }
+
+      if (sessionPeriodMsgs === 0 && cutoffDate) continue;
 
       let primaryModel = 'unknown';
       let maxModelCost = 0;
-      if (costData.modelBreakdown) {
-        for (const [model, breakdown] of Object.entries(costData.modelBreakdown)) {
-          if (breakdown.cost > maxModelCost) {
-            maxModelCost = breakdown.cost;
-            primaryModel = model;
-          }
-        }
+      const mbSource = Object.keys(modelCostInPeriod).length > 0 ? modelCostInPeriod : (costData.modelBreakdown || {});
+      for (const [model, val] of Object.entries(mbSource)) {
+        const mc = typeof val === 'object' ? (val.cost || 0) : val;
+        if (mc > maxModelCost) { maxModelCost = mc; primaryModel = model; }
       }
 
       allSessionCosts.push({
-        id: session.id,
-        name: session.name || session.id.substring(0, 12),
-        workspaceId: workspace.id,
-        workspaceName: workspace.name,
-        // Plan 18-04 (COST-02/03): forward the session's provider so the
-        // dashboard table can render an em-dash for cost-unsupported
-        // providers instead of an inaccurate '$0.00'.
-        provider: session.provider || 'claude', // gsd:provider-literal-allowed
-        cost: Math.round(sessionCost * 1000) / 1000,
-        messageCount: costData.messageCount || 0,
+        id: sessionId,
+        name: slug || sessionId,
+        workspaceId: projectKey,
+        workspaceName: projectLabel,
+        provider: 'claude', // gsd:provider-literal-allowed
+        cost: Math.round(sessionPeriodCost * 1000) / 1000,
+        messageCount: sessionPeriodMsgs,
         model: primaryModel,
-        lastActive: costData.lastMessage || session.lastActive || null,
+        lastActive: sessionPeriodLastActive || costData.lastMessage || null,
         firstMessage: costData.firstMessage || null,
       });
     }
 
-    // Build timeline sorted by date, filtered to period
+    // P90 response latency (ms) for the selected period
+    const allLatencies = [];
+    for (const { costData } of sessionEntries) {
+      if (!costData?.responseTimes) continue;
+      for (const rt of costData.responseTimes) {
+        if (!cutoffDate || rt.ts >= cutoffDate) {
+          allLatencies.push(rt.latencyMs);
+        }
+      }
+    }
+    allLatencies.sort((a, b) => a - b);
+    const p90LatencyMs = allLatencies.length > 0
+      ? allLatencies[Math.floor(allLatencies.length * 0.9)]
+      : null;
+
+    // Timeline sorted by date, filtered to period
     let timeline = Object.values(dailyCosts).sort((a, b) => a.date.localeCompare(b.date));
     if (cutoffDate) {
-      const cutoffDay = cutoffDate.substring(0, 10);
-      timeline = timeline.filter(d => d.date >= cutoffDay);
+      const cutoffPrefix = period === 'day'
+        ? cutoffDate.substring(0, 13)
+        : cutoffDate.substring(0, 10);
+      timeline = timeline.filter(d => d.date >= cutoffPrefix);
     }
-    // Round cost values in timeline
-    timeline.forEach(d => {
-      d.cost = Math.round(d.cost * 1000) / 1000;
-    });
+    timeline.forEach(d => { d.cost = Math.round(d.cost * 1000) / 1000; });
 
-    // Build model breakdown sorted by cost descending
+    // Day period: fill in all hours from 00:00 to current hour with 0 if missing
+    if (period === 'day') {
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+      const currentHour = now.getHours();
+      const timelineMap = Object.fromEntries(timeline.map(d => [d.date, d]));
+      timeline = [];
+      for (let h = 0; h <= currentHour; h++) {
+        const hourKey = `${todayStr}T${String(h).padStart(2, '0')}`;
+        timeline.push(timelineMap[hourKey] || { date: hourKey, cost: 0, tokens: 0, messages: 0 });
+      }
+    }
+
+    // Model breakdown sorted by cost descending
     const totalCostForPct = totalCost || 1;
     const byModel = Object.values(modelAgg)
       .map(m => ({
@@ -3922,58 +4318,46 @@ app.get('/api/cost/dashboard', requireAuth, async (req, res) => {
       }))
       .sort((a, b) => b.cost - a.cost);
 
-    // Build workspace breakdown sorted by cost descending
-    const byWorkspace = Object.values(workspaceAgg)
-      .filter(w => w.cost > 0)
-      .map(w => ({
-        id: w.id,
-        name: w.name,
-        cost: Math.round(w.cost * 1000) / 1000,
-        sessionCount: w.sessionCount,
-        pct: Math.round((w.cost / totalCostForPct) * 100),
+    // Project breakdown sorted by cost descending
+    const byWorkspace = Object.values(projectAgg)
+      .filter(p => p.cost > 0)
+      .map(p => ({
+        id: p.id,
+        name: p.name,
+        cost: Math.round(p.cost * 1000) / 1000,
+        sessionCount: p.sessionCount,
+        pct: Math.round((p.cost / totalCostForPct) * 100),
       }))
       .sort((a, b) => b.cost - a.cost);
 
-    // Sort sessions by cost descending
     allSessionCosts.sort((a, b) => b.cost - a.cost);
 
-    // Calculate cache savings: cacheRead tokens charged at cacheRead rate instead of full input rate
-    // Savings = cacheRead tokens * (input_rate - cacheRead_rate)
-    // Use average input rate across models for simplicity
+    // Cache savings estimate (period-scoped)
     const avgInputRate = byModel.length > 0
-      ? byModel.reduce((sum, m) => {
-          const pricing = TOKEN_PRICING[m.model] || DEFAULT_PRICING;
-          return sum + pricing.input;
-        }, 0) / byModel.length
+      ? byModel.reduce((sum, m) => sum + (getEffectivePricing()[m.model] || DEFAULT_PRICING).input, 0) / byModel.length
       : DEFAULT_PRICING.input;
     const avgCacheReadRate = byModel.length > 0
-      ? byModel.reduce((sum, m) => {
-          const pricing = TOKEN_PRICING[m.model] || DEFAULT_PRICING;
-          return sum + pricing.cacheRead;
-        }, 0) / byModel.length
+      ? byModel.reduce((sum, m) => sum + (getEffectivePricing()[m.model] || DEFAULT_PRICING).cacheRead, 0) / byModel.length
       : DEFAULT_PRICING.cacheRead;
     const cacheSavings = Math.round(
-      (totalTokens.cacheRead / 1_000_000) * (avgInputRate - avgCacheReadRate) * 1000
+      (periodTokens.cacheRead / 1_000_000) * (avgInputRate - avgCacheReadRate) * 1000
     ) / 1000;
 
-    // Period labels
-    const periodLabels = {
-      day: 'Last 24 hours',
-      week: 'Last 7 days',
-      month: 'Last 30 days',
-      all: 'All time',
-    };
 
     res.json({
+      period,
       summary: {
         totalCost: Math.round(totalCost * 1000) / 1000,
         totalTokens,
         periodCost: Math.round(periodCost * 1000) / 1000,
-        periodLabel: periodLabels[period] || periodLabels.week,
-        messageCount: totalMessages,
-        avgCostPerMessage: totalMessages > 0
-          ? Math.round((totalCost / totalMessages) * 10000) / 10000 : 0,
+        messageCount: periodMessages,
         cacheSavings,
+        p90LatencyMs,
+        p90SampleCount: allLatencies.length,
+        wowChange: null,
+        lastWeekCost: 0,
+        monthlyBudget: 2000,
+        burnRate: null,
       },
       timeline,
       byModel,
@@ -5588,7 +5972,7 @@ app.post('/api/pty/:sessionId/upload-image',
     }
 
     const safeName = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`;
-    // Save uploads to the data dir (~/.myrlin/uploads/) so paths are stable
+    // Save uploads to the data dir (~/.pocketclaude/uploads/) so paths are stable
     // across npx runs and accessible to Claude Code.
     const { getDataDir } = require('../utils/data-dir');
     const dir = path.join(getDataDir(), 'uploads', sessionId);
@@ -7227,7 +7611,7 @@ app.delete('/api/tunnels/:id', requireAuth, (req, res) => {
 const NAMED_TUNNEL_HOME_CONFIG = path.join(getDataDir(), 'config.json');
 const NAMED_TUNNEL_LOCAL_CONFIG = path.join(__dirname, '..', '..', 'state', 'config.json');
 
-function readMyrlinConfig() {
+function readPocketClaudeConfig() {
   for (const p of [NAMED_TUNNEL_HOME_CONFIG, NAMED_TUNNEL_LOCAL_CONFIG]) {
     try {
       if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf-8'));
@@ -7236,10 +7620,10 @@ function readMyrlinConfig() {
   return {};
 }
 
-function writeMyrlinConfig(updates) {
-  const cfg = readMyrlinConfig();
+function writePocketClaudeConfig(updates) {
+  const cfg = readPocketClaudeConfig();
   Object.assign(cfg, updates);
-  const homeDir = path.join(os.homedir(), '.myrlin');
+  const homeDir = getDataDir();
   try {
     if (!fs.existsSync(homeDir)) fs.mkdirSync(homeDir, { recursive: true });
     fs.writeFileSync(NAMED_TUNNEL_HOME_CONFIG, JSON.stringify(cfg, null, 2), 'utf-8');
@@ -7313,7 +7697,7 @@ function startNamedTunnel(token) {
 }
 
 app.get('/api/tunnel/named', requireAuth, (req, res) => {
-  const cfg = readMyrlinConfig();
+  const cfg = readPocketClaudeConfig();
   res.json({
     configured: !!(process.env.CWM_CF_TOKEN || cfg.cfTunnelToken),
     autoStart: !!cfg.cfTunnelAutoStart,
@@ -7334,12 +7718,12 @@ app.put('/api/tunnel/named/config', requireAuth, (req, res) => {
     updates.cfTunnelToken = token;
   }
   if (autoStart !== undefined) updates.cfTunnelAutoStart = !!autoStart;
-  writeMyrlinConfig(updates);
+  writePocketClaudeConfig(updates);
   res.json({ success: true });
 });
 
 app.post('/api/tunnel/named/start', requireAuth, async (req, res) => {
-  const cfg = readMyrlinConfig();
+  const cfg = readPocketClaudeConfig();
   const token = process.env.CWM_CF_TOKEN || cfg.cfTunnelToken;
   if (!token) {
     return res.status(400).json({ error: 'No tunnel token configured. Add one in Settings > Remote Access.' });
@@ -7370,7 +7754,7 @@ app.post('/api/tunnel/named/stop', requireAuth, (req, res) => {
 
 // Auto-start on server init if configured
 (async () => {
-  const cfg = readMyrlinConfig();
+  const cfg = readPocketClaudeConfig();
   const token = process.env.CWM_CF_TOKEN || cfg.cfTunnelToken;
   if (cfg.cfTunnelAutoStart && token) {
     const check = await checkCloudflared();
@@ -8091,6 +8475,78 @@ app.get('/api/git/commit-diff', requireAuth, async (req, res) => {
  * Prevents unhandled route errors from crashing the process.
  */
 // eslint-disable-next-line no-unused-vars
+// ─── CC Files: browse ~/.claude ───────────────────────────────
+// Directories/files excluded because they're huge, binary, or system-only.
+const CF_ROOT = path.join(os.homedir(), '.claude');
+const CF_EXCLUDE = new Set([
+  '.DS_Store', '.current-session-id', '.last-cleanup',
+  'autoname.log', 'history.jsonl',
+  'backups', 'cache', 'debug', 'file-history', 'paste-cache',
+  'session-env', 'telemetry', 'downloads', 'projects',
+  'scheduled_tasks.lock', 'policy-limits.json',
+]);
+const CF_EXCLUDE_SUFFIX = ['.bak-', '.log'];
+
+function cfSafe(rawPath) {
+  const resolved = path.resolve(rawPath || CF_ROOT);
+  if (!resolved.startsWith(CF_ROOT)) throw Object.assign(new Error('Path traversal rejected'), { status: 403 });
+  return resolved;
+}
+
+app.get('/api/claudefiles', requireAuth, (req, res) => {
+  try {
+    const fsSync = require('fs');
+    const dir = cfSafe(req.query.dir ? decodeURIComponent(req.query.dir) : CF_ROOT);
+    const entries = fsSync.readdirSync(dir, { withFileTypes: true });
+    const items = [];
+    for (const e of entries) {
+      if (CF_EXCLUDE.has(e.name)) continue;
+      if (e.name.startsWith('.')) continue;
+      if (CF_EXCLUDE_SUFFIX.some(s => e.name.includes(s))) continue;
+      const fullPath = path.join(dir, e.name);
+      // Resolve symlinks; skip broken ones
+      let realStat = null;
+      if (e.isSymbolicLink()) {
+        try { realStat = fsSync.statSync(fullPath); } catch (_) { continue; }
+      }
+      const isDir = realStat ? realStat.isDirectory() : e.isDirectory();
+      if (isDir) {
+        let count = 0;
+        try { count = fsSync.readdirSync(fullPath).length; } catch (_) {}
+        items.push({ name: e.name, type: 'dir', path: fullPath, count });
+      } else {
+        let size = 0;
+        try { size = (realStat || fsSync.statSync(fullPath)).size; } catch (_) {}
+        items.push({ name: e.name, type: 'file', path: fullPath, size });
+      }
+    }
+    items.sort((a, b) => {
+      if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+    res.json({ path: dir, root: CF_ROOT, items });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.get('/api/claudefiles/read', requireAuth, (req, res) => {
+  try {
+    const fsSync = require('fs');
+    if (!req.query.path) return res.status(400).json({ error: 'path required' });
+    const filePath = cfSafe(decodeURIComponent(req.query.path));
+    const stat = fsSync.statSync(filePath);
+    if (!stat.isFile()) return res.status(400).json({ error: 'not a file' });
+    const MAX = 50 * 1024;
+    const buf = fsSync.readFileSync(filePath);
+    const truncated = buf.length > MAX;
+    const content = buf.slice(0, MAX).toString('utf-8');
+    res.json({ content, truncated, size: stat.size });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
 app.use((err, req, res, _next) => {
   console.error('[Server] Unhandled route error:', err.message || err);
   if (!res.headersSent) {
@@ -8154,6 +8610,27 @@ function startServer(port = 3456, host = '127.0.0.1') {
 
   // Backfill missing resumeSessionIds so cost tracking works for all sessions
   setImmediate(() => backfillResumeSessionIds());
+
+  // ─── Cost snapshot: startup trigger + nightly scheduler ───────────────
+  setImmediate(() => {
+    try {
+      const stat = require('fs').statSync(SNAPSHOT_PATH);
+      if (Date.now() - stat.mtimeMs > 24 * 60 * 60 * 1000) runPrecompute();
+    } catch (_) {
+      try { runPrecompute(); } catch (e) { console.error('[Precompute] startup error:', e.message); }
+    }
+  });
+  function scheduleNightlyPrecompute() {
+    const now = new Date();
+    const next = new Date(now);
+    next.setHours(6, 0, 0, 0);
+    if (next <= now) next.setDate(next.getDate() + 1);
+    setTimeout(() => {
+      try { runPrecompute(); } catch (e) { console.error('[Precompute] nightly error:', e.message); }
+      scheduleNightlyPrecompute();
+    }, next - now);
+  }
+  scheduleNightlyPrecompute();
 
   const server = app.listen(port, host, () => {
     // Server is ready - caller handles the log message

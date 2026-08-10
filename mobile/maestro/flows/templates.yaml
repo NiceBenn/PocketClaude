@@ -1,6 +1,6 @@
 # templates.yaml - Verifies the Templates screen renders within the More tab.
 # Shows session templates list or empty state.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: true

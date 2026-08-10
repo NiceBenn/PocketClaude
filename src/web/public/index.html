@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#1e1e2e">
-  <meta name="description" content="myrlin's workbook - Manage Claude Code sessions">
-  <title>myrlin's workbook</title>
+  <meta name="theme-color" content="#1a1210">
+  <meta name="description" content="PocketClaude - Manage Claude Code sessions">
+  <title>PocketClaude</title>
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="preload" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,500&family=JetBrains+Mono:wght@400;500&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="vendor/xterm/xterm.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="styles-mobile.css">
@@ -46,9 +47,9 @@
     <div class="login-card" role="main">
       <div class="login-brand">
         <div class="login-logo">
-          <img src="logo.png" alt="Myrlin" class="login-logo-img">
+          <img src="logo.png" alt="PocketClaude" class="login-logo-img">
         </div>
-        <h1 class="login-title">myrlin's workbook</h1>
+        <h1 class="login-title">PocketClaude</h1>
         <p class="login-subtitle">Manage your Claude Code sessions</p>
       </div>
 
@@ -103,8 +104,8 @@
           </svg>
         </button>
         <div class="header-brand">
-          <img src="logo.png" alt="Myrlin" class="header-logo-img">
-          <span class="header-title">Myrlin's Workbook</span>
+          <img src="logo.png" alt="PocketClaude" class="header-logo-img">
+          <span class="header-title"><span class="title-word">Pocket</span><span class="title-word">Claude</span></span>
         </div>
       </div>
 
@@ -113,15 +114,6 @@
           <button class="view-tab active" data-mode="terminal" role="tab" aria-selected="true">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M0 2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2zm3.5 1a.5.5 0 0 0-.354.854l2.5 2.5a.5.5 0 0 0 .708 0l2.5-2.5A.5.5 0 0 0 8.5 3h-5z"/></svg>
             Terminal
-          </button>
-          <button class="view-tab" data-mode="workspace" role="tab" aria-selected="false">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <rect x="1" y="1" width="5" height="5" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
-              <rect x="8" y="1" width="5" height="5" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
-              <rect x="1" y="8" width="5" height="5" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
-              <rect x="8" y="8" width="5" height="5" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
-            </svg>
-            Projects
           </button>
           <button class="view-tab" data-mode="tasks" role="tab" aria-selected="false">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -137,25 +129,13 @@
             </svg>
             Costs
           </button>
-          <button class="view-tab" data-mode="recent" role="tab" aria-selected="false">
+          <button class="view-tab" data-mode="claudefiles" role="tab" aria-selected="false">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/>
-              <path d="M7 4v3.5l2.5 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M9 2.5l2.5 2.5-5.5 5.5H4v-2L9 2.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <path d="M7.5 4l2.5 2.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+              <path d="M1.5 13h10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
             </svg>
-            Recent
-          </button>
-          <button class="view-tab" data-mode="docs" role="tab" aria-selected="false">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-              <path d="M4 1h8a1 1 0 011 1v12a1 1 0 01-1 1H4a1 1 0 01-1-1V2a1 1 0 011-1z" stroke="currentColor" stroke-width="1.2"/>
-              <path d="M6 5h4M6 8h4M6 11h2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
-            </svg>
-            Docs
-          </button>
-          <button class="view-tab" data-mode="resources" role="tab" aria-selected="false">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-              <path d="M2 12V8h3v4H2zM6.5 12V5h3v7h-3zM11 12V2h3v10h-3z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
-            </svg>
-            Resources
+            Claude Config
           </button>
         </nav>
       </div>
@@ -168,7 +148,7 @@
           <span class="update-badge" id="update-badge" hidden></span>
         </button>
         <div class="theme-picker" id="theme-picker">
-          <button class="btn btn-ghost btn-icon" id="theme-toggle-btn" title="Change theme">
+          <button class="btn btn-ghost btn-icon btn-sm" id="theme-toggle-btn" title="Change theme">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/>
               <path d="M8 2a6 6 0 000 12V2z" fill="currentColor" opacity="0.3"/>
@@ -190,20 +170,14 @@
             <button class="theme-option" data-theme="latte"><span class="theme-swatch" style="background:#eff1f5;border:1px solid #ccd0da"></span>Latte<span class="theme-catppuccin-badge" title="Official Catppuccin">&#9733;</span></button>
             <button class="theme-option" data-theme="rose-pine-dawn"><span class="theme-swatch" style="background:#faf4ed;border:1px solid #dfdad9"></span>Rose Pine Dawn</button>
             <button class="theme-option" data-theme="gruvbox-light"><span class="theme-swatch" style="background:#fbf1c7;border:1px solid #d5c4a1"></span>Gruvbox Light</button>
+            <button class="theme-option" data-theme="claude"><span class="theme-swatch" style="background:linear-gradient(135deg,#FAF9F6,#D4552A)"></span>Claude</button>
           </div>
         </div>
-        <button class="btn btn-ghost btn-icon btn-sm vkb-toggle-btn" id="vkb-toggle-btn" title="Disable on-screen keyboard (hardware keyboard only)" aria-pressed="false">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="1.5" y="4" width="13" height="8" rx="1.5"/>
-            <path d="M4 7h.01M6 7h.01M8 7h.01M10 7h.01M12 7h.01M5 9.5h6"/>
-            <line class="vkb-slash" x1="2.5" y1="13.5" x2="13.5" y2="2.5" stroke-width="1.6"/>
-          </svg>
-        </button>
         <button class="btn btn-ghost btn-icon btn-sm" id="pair-mobile-btn" title="Pair Mobile Device">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="4" y="1" width="8" height="14" rx="1.5"/>
-            <line x1="7" y1="12" x2="9" y2="12"/>
-            <rect x="6" y="4" width="4" height="4" rx="0.5" stroke-dasharray="1 1"/>
+          <svg width="16" height="16" viewBox="0 0 1077 1024" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+            <path d="M970.105263 377.263158a107.789474 107.789474 0 0 1 107.789474 107.789474v431.157894a107.789474 107.789474 0 0 1-107.789474 107.789474h-269.473684a107.789474 107.789474 0 0 1-107.789474-107.789474V485.052632a107.789474 107.789474 0 0 1 107.789474-107.789474h269.473684z m0 107.789474h-269.473684v431.157894h269.473684V485.052632z"/>
+            <path d="M754.526316 0a107.789474 107.789474 0 0 1 107.789473 107.789474v269.473684h-107.789473V107.789474H107.789474v431.157894h485.052631v107.789474H107.789474a107.789474 107.789474 0 0 1-107.789474-107.789474V107.789474a107.789474 107.789474 0 0 1 107.789474-107.789474h646.736842zM889.263158 808.421053a26.947368 26.947368 0 0 1 4.850526 53.463579L889.263158 862.315789H754.526316a26.947368 26.947368 0 0 1-4.850527-53.463578L754.526316 808.421053h134.736842zM592.842105 781.473684a53.894737 53.894737 0 0 1 6.305684 107.412211L592.842105 889.263158H269.473684a53.894737 53.894737 0 0 1-6.305684-107.412211L269.473684 781.473684h323.368421z"/>
+            <path d="M512 592.842105v188.631579h-107.789474V592.842105z"/>
           </svg>
           <span class="pair-badge" id="pair-badge" hidden></span>
         </button>
@@ -213,18 +187,6 @@
             <path d="M13.3 10a1.1 1.1 0 00.22 1.21l.04.04a1.33 1.33 0 11-1.89 1.89l-.04-.04a1.1 1.1 0 00-1.21-.22 1.1 1.1 0 00-.67 1.01v.11a1.33 1.33 0 11-2.67 0v-.06a1.1 1.1 0 00-.72-1.01 1.1 1.1 0 00-1.21.22l-.04.04a1.33 1.33 0 11-1.89-1.89l.04-.04a1.1 1.1 0 00.22-1.21 1.1 1.1 0 00-1.01-.67h-.11a1.33 1.33 0 010-2.67h.06a1.1 1.1 0 001.01-.72 1.1 1.1 0 00-.22-1.21l-.04-.04A1.33 1.33 0 115.1 2.79l.04.04a1.1 1.1 0 001.21.22h.05a1.1 1.1 0 00.67-1.01v-.11a1.33 1.33 0 012.67 0v.06a1.1 1.1 0 00.67 1.01 1.1 1.1 0 001.21-.22l.04-.04a1.33 1.33 0 111.89 1.89l-.04.04a1.1 1.1 0 00-.22 1.21v.05a1.1 1.1 0 001.01.67h.11a1.33 1.33 0 010 2.67h-.06a1.1 1.1 0 00-1.01.67z"/>
           </svg>
         </button>
-        <div class="header-stats" id="header-stats">
-          <div class="stat-chip" title="Running sessions">
-            <span class="stat-dot stat-dot-running"></span>
-            <span id="stat-running">0</span>
-          </div>
-          <div class="stat-chip" title="Total sessions">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M3 2h8a1 1 0 011 1v8a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" stroke-width="1.2"/>
-            </svg>
-            <span id="stat-total">0</span>
-          </div>
-        </div>
 
         <!-- Session Manager Overlay -->
         <div class="session-manager-overlay" id="session-manager-overlay" hidden>
@@ -268,19 +230,7 @@
           <div class="conflict-center-list" id="conflict-center-list"></div>
         </div>
 
-        <button class="btn btn-ghost btn-icon header-search-btn" id="open-switcher-btn" title="Quick Switcher (Ctrl+K)">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.3"/>
-            <path d="M10 10l3.5 3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-          </svg>
-        </button>
-
-        <button class="btn btn-ghost btn-icon" id="restart-all-btn" title="Restart all running sessions">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <path d="M2 8a6 6 0 0110.5-4M14 2v4h-4M14 8a6 6 0 01-10.5 4M2 14v-4h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </button>
-        <button class="btn btn-ghost btn-icon" id="logout-btn" title="Logout">
+<button class="btn btn-ghost btn-icon btn-sm" id="logout-btn" title="Logout">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
             <path d="M6 2H4a2 2 0 00-2 2v8a2 2 0 002 2h2M10.5 11.5L14 8l-3.5-3.5M14 8H6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
@@ -304,7 +254,7 @@
           <button class="sidebar-view-btn" data-sidebar-view="tasks">Tasks</button>
         </div>
         <div class="sidebar-tabs" id="sidebar-provider-tabs" role="tablist"></div>
-        <div class="sidebar-header" id="sidebar-projects-header">
+        <div class="sidebar-header" id="sidebar-projects-header" hidden>
           <h2 class="sidebar-title">Projects</h2>
           <button class="btn btn-ghost btn-icon btn-sm" id="workspaces-refresh" title="Refresh projects">
             <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
@@ -318,7 +268,7 @@
             </svg>
           </button>
         </div>
-        <div class="sidebar-list" id="workspace-list">
+        <div class="sidebar-list" id="workspace-list" hidden>
           <!-- Project items rendered here -->
         </div>
         <div class="sidebar-tasks-header" id="sidebar-tasks-header" hidden>
@@ -330,7 +280,7 @@
         <div class="sidebar-list sidebar-tasks-list" id="sidebar-tasks-list" hidden>
           <!-- Sidebar task items rendered here -->
         </div>
-        <div class="sidebar-footer">
+        <div class="sidebar-footer" hidden>
           <div class="sidebar-meta" id="sidebar-meta">
             <span id="workspace-count">0 projects</span>
             <button class="btn btn-ghost btn-sm toggle-hidden-btn" id="toggle-hidden-btn" title="Toggle hidden sessions">
@@ -339,29 +289,8 @@
             </button>
           </div>
         </div>
-        <div class="sidebar-section-resize" id="sidebar-section-resize"></div>
-        <div class="sidebar-header" id="projects-header">
-          <h2 class="sidebar-title">Discovered</h2>
-          <button class="btn btn-ghost btn-icon btn-sm" id="projects-refresh" title="Refresh discovered sessions">
-            <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
-              <path d="M2 7a5 5 0 019.33-2.5M12 7a5 5 0 01-9.33 2.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-              <path d="M11 2v3h-3M3 12V9h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
-          <button class="btn btn-ghost btn-icon btn-sm" id="projects-toggle" title="Toggle discovered sessions">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 6l3.5 4 3.5-4z"/></svg>
-          </button>
-        </div>
-        <div class="projects-search-bar" id="projects-search-bar">
-          <input type="text" id="projects-search-input" class="projects-search-input" placeholder="Filter projects or session IDs..." spellcheck="false" autocomplete="off" />
-          <button class="btn btn-ghost btn-sm find-conversation-btn" id="find-conversation-btn" title="Search inside conversation content">
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="margin-right: 4px;">
-              <circle cx="6.5" cy="6.5" r="5" stroke="currentColor" stroke-width="1.5"/>
-              <path d="M10.5 10.5L14.5 14.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-            Find a Conversation
-          </button>
-        </div>
+        <div class="sidebar-section-resize" id="sidebar-section-resize" hidden></div>
+        <div class="sidebar-header" id="projects-header" hidden></div>
         <div class="sidebar-list" id="projects-list">
           <!-- Discovered projects rendered by app.js -->
         </div>
@@ -386,13 +315,6 @@
           <div class="panel-header">
             <h2 class="panel-title" id="session-panel-title">Sessions</h2>
             <div style="display: flex; gap: 6px;">
-              <button class="btn btn-ghost btn-sm" id="discover-btn" title="Discover Claude sessions on this PC">
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                  <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.3"/>
-                  <path d="M9.5 9.5L13 13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-                </svg>
-                Discover
-              </button>
               <button class="btn btn-primary btn-sm" id="create-session-btn">
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                   <path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -593,23 +515,6 @@
               <svg width="14" height="14"><use href="#icon-clock"/></svg>
               <span class="pane-schedule-count" hidden>0</span>
             </button>
-            <div class="terminal-mobile-input-row">
-              <input type="text" class="mobile-type-input" placeholder="Type here..." enterkeyhint="send" autocomplete="off" />
-              <button class="mobile-send-btn">Send</button>
-            </div>
-            <div class="terminal-mobile-toolbar">
-              <button class="toolbar-reader" data-key="reader" title="Full-screen scrollable reader">&#128196; Read</button>
-              <button class="toolbar-keyboard" data-key="keyboard" title="Toggle keyboard">&#9000; Type</button>
-              <button class="toolbar-send" data-key="enter">Enter</button>
-              <button data-key="tab">Tab</button>
-              <button data-key="ctrlc">Ctrl+C</button>
-              <button data-key="copy" title="Copy terminal output">&#128203; Copy</button>
-              <button data-key="ctrld">Ctrl+D</button>
-              <button data-key="escape">Esc</button>
-              <button data-key="up">&#8593;</button>
-              <button data-key="down">&#8595;</button>
-              <button class="toolbar-upload" data-key="upload" title="Upload image">&#128247;</button>
-            </div>
           </div>
           <div class="terminal-pane terminal-pane-empty" id="term-pane-1" data-slot="1" hidden>
             <div class="terminal-pane-header">
@@ -648,23 +553,6 @@
               <svg width="14" height="14"><use href="#icon-clock"/></svg>
               <span class="pane-schedule-count" hidden>0</span>
             </button>
-            <div class="terminal-mobile-input-row">
-              <input type="text" class="mobile-type-input" placeholder="Type here..." enterkeyhint="send" autocomplete="off" />
-              <button class="mobile-send-btn">Send</button>
-            </div>
-            <div class="terminal-mobile-toolbar">
-              <button class="toolbar-reader" data-key="reader" title="Full-screen scrollable reader">&#128196; Read</button>
-              <button class="toolbar-keyboard" data-key="keyboard" title="Toggle keyboard">&#9000; Type</button>
-              <button class="toolbar-send" data-key="enter">Enter</button>
-              <button data-key="tab">Tab</button>
-              <button data-key="ctrlc">Ctrl+C</button>
-              <button data-key="copy" title="Copy terminal output">&#128203; Copy</button>
-              <button data-key="ctrld">Ctrl+D</button>
-              <button data-key="escape">Esc</button>
-              <button data-key="up">&#8593;</button>
-              <button data-key="down">&#8595;</button>
-              <button class="toolbar-upload" data-key="upload" title="Upload image">&#128247;</button>
-            </div>
           </div>
           <div class="terminal-pane terminal-pane-empty" id="term-pane-2" data-slot="2" hidden>
             <div class="terminal-pane-header">
@@ -703,23 +591,6 @@
               <svg width="14" height="14"><use href="#icon-clock"/></svg>
               <span class="pane-schedule-count" hidden>0</span>
             </button>
-            <div class="terminal-mobile-input-row">
-              <input type="text" class="mobile-type-input" placeholder="Type here..." enterkeyhint="send" autocomplete="off" />
-              <button class="mobile-send-btn">Send</button>
-            </div>
-            <div class="terminal-mobile-toolbar">
-              <button class="toolbar-reader" data-key="reader" title="Full-screen scrollable reader">&#128196; Read</button>
-              <button class="toolbar-keyboard" data-key="keyboard" title="Toggle keyboard">&#9000; Type</button>
-              <button class="toolbar-send" data-key="enter">Enter</button>
-              <button data-key="tab">Tab</button>
-              <button data-key="ctrlc">Ctrl+C</button>
-              <button data-key="copy" title="Copy terminal output">&#128203; Copy</button>
-              <button data-key="ctrld">Ctrl+D</button>
-              <button data-key="escape">Esc</button>
-              <button data-key="up">&#8593;</button>
-              <button data-key="down">&#8595;</button>
-              <button class="toolbar-upload" data-key="upload" title="Upload image">&#128247;</button>
-            </div>
           </div>
           <div class="terminal-pane terminal-pane-empty" id="term-pane-3" data-slot="3" hidden>
             <div class="terminal-pane-header">
@@ -758,23 +629,6 @@
               <svg width="14" height="14"><use href="#icon-clock"/></svg>
               <span class="pane-schedule-count" hidden>0</span>
             </button>
-            <div class="terminal-mobile-input-row">
-              <input type="text" class="mobile-type-input" placeholder="Type here..." enterkeyhint="send" autocomplete="off" />
-              <button class="mobile-send-btn">Send</button>
-            </div>
-            <div class="terminal-mobile-toolbar">
-              <button class="toolbar-reader" data-key="reader" title="Full-screen scrollable reader">&#128196; Read</button>
-              <button class="toolbar-keyboard" data-key="keyboard" title="Toggle keyboard">&#9000; Type</button>
-              <button class="toolbar-send" data-key="enter">Enter</button>
-              <button data-key="tab">Tab</button>
-              <button data-key="ctrlc">Ctrl+C</button>
-              <button data-key="copy" title="Copy terminal output">&#128203; Copy</button>
-              <button data-key="ctrld">Ctrl+D</button>
-              <button data-key="escape">Esc</button>
-              <button data-key="up">&#8593;</button>
-              <button data-key="down">&#8595;</button>
-              <button class="toolbar-upload" data-key="upload" title="Upload image">&#128247;</button>
-            </div>
           </div>
           <div class="terminal-pane terminal-pane-empty" id="term-pane-4" data-slot="4" hidden>
             <div class="terminal-pane-header">
@@ -813,23 +667,6 @@
               <svg width="14" height="14"><use href="#icon-clock"/></svg>
               <span class="pane-schedule-count" hidden>0</span>
             </button>
-            <div class="terminal-mobile-input-row">
-              <input type="text" class="mobile-type-input" placeholder="Type here..." enterkeyhint="send" autocomplete="off" />
-              <button class="mobile-send-btn">Send</button>
-            </div>
-            <div class="terminal-mobile-toolbar">
-              <button class="toolbar-reader" data-key="reader" title="Full-screen scrollable reader">&#128196; Read</button>
-              <button class="toolbar-keyboard" data-key="keyboard" title="Toggle keyboard">&#9000; Type</button>
-              <button class="toolbar-send" data-key="enter">Enter</button>
-              <button data-key="tab">Tab</button>
-              <button data-key="ctrlc">Ctrl+C</button>
-              <button data-key="copy" title="Copy terminal output">&#128203; Copy</button>
-              <button data-key="ctrld">Ctrl+D</button>
-              <button data-key="escape">Esc</button>
-              <button data-key="up">&#8593;</button>
-              <button data-key="down">&#8595;</button>
-              <button class="toolbar-upload" data-key="upload" title="Upload image">&#128247;</button>
-            </div>
           </div>
           <div class="terminal-pane terminal-pane-empty" id="term-pane-5" data-slot="5" hidden>
             <div class="terminal-pane-header">
@@ -868,178 +705,9 @@
               <svg width="14" height="14"><use href="#icon-clock"/></svg>
               <span class="pane-schedule-count" hidden>0</span>
             </button>
-            <div class="terminal-mobile-input-row">
-              <input type="text" class="mobile-type-input" placeholder="Type here..." enterkeyhint="send" autocomplete="off" />
-              <button class="mobile-send-btn">Send</button>
-            </div>
-            <div class="terminal-mobile-toolbar">
-              <button class="toolbar-reader" data-key="reader" title="Full-screen scrollable reader">&#128196; Read</button>
-              <button class="toolbar-keyboard" data-key="keyboard" title="Toggle keyboard">&#9000; Type</button>
-              <button class="toolbar-send" data-key="enter">Enter</button>
-              <button data-key="tab">Tab</button>
-              <button data-key="ctrlc">Ctrl+C</button>
-              <button data-key="copy" title="Copy terminal output">&#128203; Copy</button>
-              <button data-key="ctrld">Ctrl+D</button>
-              <button data-key="escape">Esc</button>
-              <button data-key="up">&#8593;</button>
-              <button data-key="down">&#8595;</button>
-              <button class="toolbar-upload" data-key="upload" title="Upload image">&#128247;</button>
-            </div>
           </div>
         </div>
 
-        <!-- Workspace Documentation Panel -->
-        <div class="docs-panel" id="docs-panel" hidden>
-          <div class="docs-header">
-            <div class="docs-header-left">
-              <h2 class="docs-title">Documentation</h2>
-              <span class="docs-workspace-name" id="docs-workspace-name"></span>
-            </div>
-            <div class="docs-header-right">
-              <button class="btn btn-ghost btn-sm" id="docs-toggle-raw" title="Toggle raw markdown editor">
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M2 4l3 4-3 4M8 12h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                Raw
-              </button>
-              <button class="btn btn-primary btn-sm" id="docs-save-btn" hidden>Save</button>
-            </div>
-          </div>
-
-          <!-- Docs / Board Tab Bar -->
-          <div class="docs-tabs">
-            <button class="docs-tab active" data-tab="docs">Docs</button>
-            <button class="docs-tab" data-tab="board">Board</button>
-          </div>
-
-          <!-- Feature Board (Kanban) -->
-          <div class="feature-board" id="feature-board" hidden>
-            <div class="board-toolbar">
-              <button class="btn btn-sm btn-ghost" id="board-add-btn">+ Feature</button>
-            </div>
-            <div class="board-columns" id="board-columns">
-              <div class="board-column" data-status="planned">
-                <div class="board-column-header">
-                  <span class="board-column-title">Planned</span>
-                  <span class="board-column-count" data-count="planned">0</span>
-                </div>
-                <div class="board-column-body" data-status="planned"></div>
-              </div>
-              <div class="board-column" data-status="active">
-                <div class="board-column-header">
-                  <span class="board-column-title">Active</span>
-                  <span class="board-column-count" data-count="active">0</span>
-                </div>
-                <div class="board-column-body" data-status="active"></div>
-              </div>
-              <div class="board-column" data-status="review">
-                <div class="board-column-header">
-                  <span class="board-column-title">Review</span>
-                  <span class="board-column-count" data-count="review">0</span>
-                </div>
-                <div class="board-column-body" data-status="review"></div>
-              </div>
-              <div class="board-column" data-status="done">
-                <div class="board-column-header">
-                  <span class="board-column-title">Done</span>
-                  <span class="board-column-count" data-count="done">0</span>
-                </div>
-                <div class="board-column-body" data-status="done"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Structured View -->
-          <div class="docs-structured" id="docs-structured">
-            <div class="docs-section" data-section="notes">
-              <div class="docs-section-header">
-                <span class="docs-section-chevron open">&#9654;</span>
-                <h3 class="docs-section-title">Notes</h3>
-                <span class="docs-section-count" id="docs-notes-count">0</span>
-                <button class="btn btn-ghost btn-icon btn-sm docs-add-btn" data-section="notes" title="Add note">+</button>
-              </div>
-              <div class="docs-section-body" id="docs-notes-list"></div>
-            </div>
-
-            <div class="docs-section" data-section="goals">
-              <div class="docs-section-header">
-                <span class="docs-section-chevron open">&#9654;</span>
-                <h3 class="docs-section-title">Goals</h3>
-                <span class="docs-section-count" id="docs-goals-count">0</span>
-                <button class="btn btn-ghost btn-icon btn-sm docs-add-btn" data-section="goals" title="Add goal">+</button>
-              </div>
-              <div class="docs-section-body" id="docs-goals-list"></div>
-            </div>
-
-            <div class="docs-section" data-section="tasks">
-              <div class="docs-section-header">
-                <span class="docs-section-chevron open">&#9654;</span>
-                <h3 class="docs-section-title">Tasks</h3>
-                <span class="docs-section-count" id="docs-tasks-count">0</span>
-                <button class="btn btn-ghost btn-icon btn-sm docs-add-btn" data-section="tasks" title="Add task">+</button>
-              </div>
-              <div class="docs-section-body" id="docs-tasks-list"></div>
-            </div>
-
-            <div class="docs-section docs-td-section" id="docs-td-section" data-section="td-issues" hidden>
-              <div class="docs-section-header">
-                <span class="docs-section-chevron open">&#9654;</span>
-                <h3 class="docs-section-title">td Issues <span class="td-badge">td</span></h3>
-                <span class="docs-section-count" id="docs-td-count">0</span>
-                <button class="btn btn-ghost btn-icon btn-sm" id="docs-td-add-btn" title="Create td issue">+</button>
-                <button class="btn btn-ghost btn-icon btn-sm" id="docs-td-refresh-btn" title="Refresh td issues">&#8635;</button>
-              </div>
-              <div class="docs-section-body" id="docs-td-list">
-                <div class="docs-empty">Checking td status...</div>
-              </div>
-              <div class="td-setup-bar" id="docs-td-setup-bar" hidden>
-                <span class="td-setup-msg" id="docs-td-setup-msg"></span>
-                <button class="btn btn-ghost btn-sm" id="docs-td-init-btn">Initialize td</button>
-                <button class="btn btn-ghost btn-sm" id="docs-td-setdir-btn">Set directory</button>
-              </div>
-            </div>
-
-            <div class="docs-section" data-section="roadmap">
-              <div class="docs-section-header">
-                <span class="docs-section-chevron open">&#9654;</span>
-                <h3 class="docs-section-title">Roadmap</h3>
-                <span class="docs-section-count" id="docs-roadmap-count">0</span>
-                <button class="btn btn-ghost btn-icon btn-sm docs-add-btn" data-section="roadmap" title="Add milestone">+</button>
-              </div>
-              <div class="docs-section-body" id="docs-roadmap-list"></div>
-            </div>
-
-            <div class="docs-section" data-section="rules">
-              <div class="docs-section-header">
-                <span class="docs-section-chevron open">&#9654;</span>
-                <h3 class="docs-section-title">Rules</h3>
-                <span class="docs-section-count" id="docs-rules-count">0</span>
-                <button class="btn btn-ghost btn-icon btn-sm docs-add-btn" data-section="rules" title="Add rule">+</button>
-              </div>
-              <div class="docs-section-body" id="docs-rules-list"></div>
-            </div>
-
-            <div class="docs-section docs-ai-section" data-section="ai-insights">
-              <div class="docs-section-header">
-                <span class="docs-section-chevron open">&#9654;</span>
-                <h3 class="docs-section-title">AI Insights</h3>
-                <button class="btn btn-ghost btn-sm" id="docs-ai-refresh" title="Refresh summaries">
-                  <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
-                    <path d="M2 7a5 5 0 019.33-2.5M12 7a5 5 0 01-9.33 2.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-                    <path d="M11 2v3h-3M3 12V9h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                  </svg>
-                  Refresh
-                </button>
-              </div>
-              <div class="docs-section-body docs-ai-body" id="docs-ai-insights">
-                <div class="ai-insights-empty">Select a project to see AI-generated session summaries</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Raw Editor View -->
-          <div class="docs-raw" id="docs-raw" hidden>
-            <textarea class="docs-raw-editor" id="docs-raw-editor" placeholder="# Project Documentation&#10;&#10;## Notes&#10;&#10;## Goals&#10;&#10;## Tasks" spellcheck="false"></textarea>
-          </div>
-        </div>
 
         <!-- Tasks Panel (worktree tasks view) -->
         <div class="tasks-panel" id="tasks-panel" hidden>
@@ -1137,8 +805,14 @@
         <!-- Costs Panel -->
         <div class="costs-panel" id="costs-panel" hidden>
           <div class="costs-header">
-            <h2 class="costs-title">Cost Dashboard</h2>
-            <div class="costs-header-actions">
+            <div class="costs-tab-bar" id="costs-tab-bar">
+              <button class="costs-tab-btn active" data-costs-tab="dashboard">报表</button>
+              <button class="costs-tab-btn" data-costs-tab="pricing">定价</button>
+            </div>
+          </div>
+          <div class="costs-dashboard-toolbar" id="costs-dashboard-toolbar">
+            <span class="costs-dashboard-title">Cost over time</span>
+            <div style="display:flex;align-items:center;gap:8px;">
               <div class="costs-period-selector" id="costs-period-selector">
                 <button class="costs-period-btn" data-period="day">Day</button>
                 <button class="costs-period-btn active" data-period="week">Week</button>
@@ -1152,6 +826,24 @@
           </div>
           <div class="costs-body" id="costs-body">
             <div class="costs-loading">Loading cost data...</div>
+          </div>
+          <div class="costs-pricing-body" id="costs-pricing-body" style="display:none;">
+            <p class="costs-pricing-desc">每百万 token 单价（人民币）。修改后点击保存立即生效。</p>
+            <div style="overflow-x:auto;">
+              <table class="pricing-table" id="pricing-table">
+                <thead><tr>
+                  <th>模型</th><th>输入</th><th>输出</th><th>Cache 写</th><th>Cache 读</th><th></th>
+                </tr></thead>
+                <tbody id="pricing-table-body">
+                  <tr><td colspan="6" class="pricing-loading">加载中…</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pricing-toolbar">
+              <button class="btn btn-ghost btn-sm" id="pricing-add-btn">＋ 添加模型</button>
+              <button class="btn btn-primary btn-sm" id="pricing-save-btn">保存</button>
+              <span class="pricing-save-status" id="pricing-save-status"></span>
+            </div>
           </div>
         </div>
 
@@ -1169,6 +861,32 @@
           <div class="resources-body" id="resources-body">
             <!-- Resource cards and session table rendered by app.js -->
             <div class="resources-loading">Loading resource data...</div>
+          </div>
+        </div>
+
+        <!-- Claude Config Panel -->
+        <div class="claudefiles-panel" id="claudefiles-panel" hidden>
+          <div class="claudefiles-header">
+            <div class="cf-header-list">
+              <h2 class="claudefiles-title">Claude Config</h2>
+            </div>
+            <div class="cf-header-viewer">
+              <input type="search" class="cf-search-input" id="cf-search-input" placeholder="Filter…" autocomplete="off">
+            </div>
+          </div>
+          <div class="claudefiles-body" id="claudefiles-body">
+            <div class="claudefiles-list" id="claudefiles-list">
+              <div class="claudefiles-loading">Loading...</div>
+            </div>
+            <div class="claudefiles-viewer" id="claudefiles-viewer" hidden>
+              <div class="claudefiles-viewer-header">
+                <span class="claudefiles-viewer-title" id="claudefiles-viewer-title"></span>
+                <button class="btn btn-ghost btn-icon btn-sm" id="claudefiles-viewer-close" title="Close">
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                </button>
+              </div>
+              <pre class="claudefiles-content" id="claudefiles-content"></pre>
+            </div>
           </div>
         </div>
 
@@ -1210,7 +928,7 @@
     <!-- MOBILE BOTTOM TAB BAR                       -->
     <!-- ═══════════════════════════════════════════ -->
     <nav class="mobile-tab-bar" id="mobile-tab-bar" hidden>
-      <button class="mobile-tab" data-view="workspace" aria-label="Projects">
+      <button class="mobile-tab" id="mobile-projects-tab" aria-label="Projects">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
           <rect x="2" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.4"/>
           <rect x="11" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.4"/>
@@ -1232,14 +950,6 @@
           <path d="M11 13h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
         </svg>
         <span>Terminal</span>
-      </button>
-      <button class="mobile-tab" data-view="docs" aria-label="Docs">
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-          <path d="M5 2h7l4 4v12a1 1 0 01-1 1H5a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" stroke-width="1.4"/>
-          <path d="M12 2v4h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-          <path d="M7 10h6M7 13h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-        </svg>
-        <span>Docs</span>
       </button>
       <button class="mobile-tab" data-view="more" id="mobile-more-tab" aria-label="More">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
@@ -1371,7 +1081,7 @@
   <div class="modal-overlay" id="update-overlay" hidden>
     <div class="modal update-modal">
       <div class="modal-header">
-        <h3 class="modal-title">Update Myrlin</h3>
+        <h3 class="modal-title">Update PocketClaude</h3>
         <button class="modal-close btn btn-ghost btn-icon btn-sm" id="update-close-btn">&times;</button>
       </div>
       <div class="modal-body" id="update-body">
@@ -1649,14 +1359,18 @@
   <div class="modal-overlay" id="settings-overlay" hidden>
     <div class="settings-panel">
       <div class="settings-header">
-        <h3 class="settings-title">Settings</h3>
-        <button class="btn btn-ghost btn-icon btn-sm" id="settings-close-btn" title="Close">&times;</button>
+        <h3 class="settings-title">设置</h3>
+        <button class="btn btn-ghost btn-icon btn-sm modal-close-btn" id="settings-close-btn" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
       </div>
       <div class="settings-search">
         <svg class="settings-search-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
           <circle cx="6" cy="6" r="4.5"/><path d="M12.5 12.5l-3-3"/>
         </svg>
-        <input type="text" id="settings-search-input" class="settings-search-input" placeholder="Search settings..." autocomplete="off" spellcheck="false" />
+        <input type="text" id="settings-search-input" class="settings-search-input" placeholder="搜索设置..." autocomplete="off" spellcheck="false" />
       </div>
       <div class="settings-content">
         <nav class="settings-nav" id="settings-nav" aria-label="Settings categories"></nav>
@@ -1709,7 +1423,11 @@
           <button class="pair-tab active" data-tab="qr">QR Code</button>
           <button class="pair-tab" data-tab="devices">Paired Devices</button>
         </div>
-        <button class="btn btn-ghost btn-icon btn-sm modal-close-btn" id="pair-mobile-close-btn" aria-label="Close">&times;</button>
+        <button class="btn btn-ghost btn-icon btn-sm modal-close-btn" id="pair-mobile-close-btn" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
       </div>
       <div class="modal-body pair-modal-body">
         <div class="pair-tab-content" id="pair-qr-tab">
@@ -1718,6 +1436,13 @@
           </div>
           <div class="pair-urls" id="pair-urls"></div>
           <div class="pair-timer" id="pair-timer"></div>
+          <div class="pair-qt-bar" id="pair-qt-bar">
+            <div class="pair-qt-top">
+              <span class="pair-qt-label">外网隧道</span>
+              <button class="btn btn-ghost btn-sm" id="pair-qt-btn">启动</button>
+            </div>
+            <div class="pair-qt-desc" id="pair-qt-status">若手机与电脑不在同一局域网（如使用移动数据），请先启动隧道，再扫描二维码</div>
+          </div>
         </div>
         <div class="pair-tab-content" id="pair-devices-tab" hidden>
           <div class="pair-devices-list" id="pair-devices-list">
@@ -1731,8 +1456,9 @@
   <!-- Hidden file input for image uploads (reused by all terminal panes) -->
   <input type="file" id="image-upload-input" accept="image/*" hidden>
 
-  <script src="vendor/lucide.bundle.js"></script>
-  <script src="vendor/material-icons.bundle.js"></script>
+  <!-- lucide.bundle.js + material-icons.bundle.js are lazy-loaded in
+       CWMApp._preloadIconBundles() via requestIdleCallback after first render.
+       Loading them here blocked ~940KB of JS parse on every page load. -->
   <!-- Block the DragDropTouch polyfill from observing touch events that
        happen inside the xterm.js viewport. The polyfill always dispatches a
        synthetic mousemove on every touchmove; xterm preventDefault's mousemove,
@@ -1766,21 +1492,21 @@
       pressHoldThresholdPixels: 0,
     });
   </script>
-  <script src="vendor/qrcode.min.js"></script>
-  <script src="vendor/xterm/xterm.min.js"></script>
-  <script src="vendor/xterm-addon-fit/xterm-addon-fit.min.js"></script>
-  <script src="vendor/xterm-addon-web-links/xterm-addon-web-links.min.js"></script>
+  <script src="vendor/qrcode.min.js" defer></script>
+  <script src="vendor/xterm/xterm.min.js" defer></script>
+  <script src="vendor/xterm-addon-fit/xterm-addon-fit.min.js" defer></script>
+  <script src="vendor/xterm-addon-web-links/xterm-addon-web-links.min.js" defer></script>
   <!-- Plan 19-02 (PTY-04, PTY-05): frontend mirror of per-provider runtime
        behavior. MUST load before terminal.js so window.CWMProviderSpecLocals
        is available when TerminalPane class is parsed and instances mount.
        app.js fetchProviderSpecs() (called from _initializeApp) merges the
        server-side /api/providers metadata onto these locals to build the
        runtime map window.CWMProviderSpecs. -->
-  <script src="provider-specs.js"></script>
-  <script src="terminal.js"></script>
-  <script src="instance-colors.js"></script>
-  <script src="app.js"></script>
-  <script src="schedules.js"></script>
+  <script src="provider-specs.js" defer></script>
+  <script src="terminal.js" defer></script>
+  <script src="instance-colors.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="schedules.js" defer></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));

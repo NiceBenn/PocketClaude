@@ -1,7 +1,7 @@
 /**
  * td CLI Adapter
  *
- * Wraps the `td` task management CLI (github.com/marcus/td) for use in Myrlin Workbook.
+ * Wraps the `td` task management CLI (github.com/marcus/td) for use in PocketClaude.
  * All commands are run in the context of a specific repo directory (cwd), where td
  * stores its database at .todos/db.sqlite.
  *

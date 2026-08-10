@@ -42,7 +42,7 @@
  * shell-wraps, and runs through node-pty.
  *
  * @param {Object} init
- * @param {string} init.sessionId             - Myrlin internal session id (currently unused, reserved for future flagging).
+ * @param {string} init.sessionId             - PocketClaude internal session id (currently unused, reserved for future flagging).
  * @param {string|null} [init.providerSessionId]  - Claude transcript UUID for `--resume`. Validated against /^[a-zA-Z0-9_-]+$/.
  * @param {string|null} [init.cwd]            - Working directory (passes through; pty-manager validates and falls back).
  * @param {boolean} [init.bypassPermissions]  - Adds `--dangerously-skip-permissions`.
@@ -119,7 +119,7 @@ function spawnCommand({
   // env: { CLAUDECODE: undefined } means DELETE this key from the spawn env.
   // pty-manager honors undefined values as DELETE-this-key semantics so the
   // existing `delete sessionEnv.CLAUDECODE` (was pty-manager.js:358) is
-  // preserved. Without this scrub, a Myrlin session running inside a parent
+  // preserved. Without this scrub, a PocketClaude session running inside a parent
   // Claude Code session inherits CLAUDECODE=1 and triggers the nested-session
   // detection error inside the spawned `claude` process.
   return {

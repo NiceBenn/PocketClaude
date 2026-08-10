@@ -1,9 +1,12 @@
 {
-  "name": "myrlin-workbook",
+  "name": "pocket-claude",
   "version": "1.2.0-alpha.9",
   "description": "Browser-based project manager for AI coding assistants (Claude Code, ChatGPT Codex). Multi-provider session discovery, search, live terminals, docs, kanban, themes.",
   "main": "src/index.js",
   "bin": {
+    "pocketclaude": "./src/gui.js",
+    "pocket-claude": "./src/gui.js",
+    "pocketclaude-tui": "./src/index.js",
     "myrlin-workbook": "./src/gui.js",
     "myrlin": "./src/gui.js",
     "myrlin-tui": "./src/index.js",
@@ -25,9 +28,13 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/therealarthur/myrlin-workbook.git"
+    "url": "https://github.com/NiceBenn/PocketClaude.git"
   },
-  "homepage": "https://github.com/therealarthur/myrlin-workbook",
+  "homepage": "https://github.com/NiceBenn/PocketClaude",
+  "bugs": {
+    "url": "https://github.com/NiceBenn/PocketClaude/issues"
+  },
+  "upstream": "https://github.com/therealarthur/myrlin-workbook",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -47,9 +54,12 @@
     "session-manager",
     "developer-tools",
     "xterm",
-    "myrlin"
+    "pocketclaude"
   ],
   "author": "Arthur",
+  "contributors": [
+    "NiceBenn"
+  ],
   "license": "AGPL-3.0-only",
   "dependencies": {
     "@lucide/lab": "^0.1.2",
@@ -57,6 +67,7 @@
     "blessed-contrib": "^4.11.0",
     "chalk": "^5.6.2",
     "chrome-remote-interface": "^0.34.0",
+    "compression": "^1.8.1",
     "express": "^5.2.1",
     "lucide": "^1.8.0",
     "node-pty": "^1.1.0",

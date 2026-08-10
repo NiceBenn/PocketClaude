@@ -1,5 +1,5 @@
 /**
- * haptics.ts - Centralized haptic feedback utility for Myrlin Mobile.
+ * haptics.ts - Centralized haptic feedback utility for PocketClaude Mobile.
  *
  * Wraps expo-haptics with convenience functions for different interaction
  * types. Respects the hapticFeedback setting from the settings store.

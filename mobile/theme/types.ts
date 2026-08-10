@@ -1,5 +1,5 @@
 /**
- * MyrlinTheme - Complete theme contract for the Myrlin Mobile design system.
+ * PocketClaudeTheme - Complete theme contract for the PocketClaude Mobile design system.
  *
  * Defines colors (Catppuccin base, accent palette, semantic aliases, UI semantic),
  * spacing, border radius, typography, shadows, and animation tokens.
@@ -18,7 +18,7 @@ export interface ThemeShadow {
 }
 
 /** Complete theme contract */
-export interface MyrlinTheme {
+export interface PocketClaudeTheme {
   /** Unique theme identifier (e.g. 'mocha', 'latte', 'tokyoNight') */
   id: string;
   /** Human-readable theme name */

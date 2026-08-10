@@ -236,9 +236,12 @@ class TerminalPane {
     this._idleNotified = false; // true once terminal-idle has fired; prevents re-notification on trivial PTY output
     this._lastOutputTime = 0;
     this._idleCheckTimer = null;
-    // Activity detection: real-time parsing of Claude Code output patterns
+    // Activity detection: real-time parsing of Claude Code output patterns.
+    // Runs in a dedicated Web Worker (activity-worker.js) to keep ANSI stripping
+    // and regex off the main thread. Falls back to inline if Worker unavailable.
     this._currentActivity = null; // { type: 'thinking'|'reading'|'writing'|'running'|'searching'|'idle', detail: '...' }
-    this._activityBuffer = '';    // Rolling buffer for pattern matching (last ~500 chars)
+    this._activityBuffer = '';    // Rolling buffer for inline fallback only
+    this._activityWorker = null;  // Web Worker instance (set in mount)
     // Focus tracking: background terminals flush at lower frequency to prevent
     // main-thread blocking (the primary cause of cursor freezes with multiple panes)
     this._isFocused = false;
@@ -258,6 +261,11 @@ class TerminalPane {
     this._activitySample = '';
     this._writeRaf = null;
     this._pasteHandled = false;
+    // Local echo: printable chars are written to xterm immediately on keypress,
+    // bypassing the server round-trip. Tracks what was echoed locally so
+    // _enqueueWrite can suppress the duplicate when the server echo arrives.
+    this._localEchoBuf = '';
+    this._localEchoTimer = null;
     // Plan 19-02 (PTY-04, PTY-05): per-pane provider context. Both fields are
     // populated in mount() after the pane DOM exists. _providerId drives idle
     // detection and Shift+Enter dispatch; defaults to the back-compat provider
@@ -310,7 +318,7 @@ class TerminalPane {
         fontSize: 13,
         fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
         lineHeight: 1.2,
-        scrollback: 5000,
+        scrollback: 1500,
         rightClickSelectsWord: false,
         theme: TerminalPane.getCurrentTheme(),
       });
@@ -338,6 +346,10 @@ class TerminalPane {
 
       this._status('Connecting to session...', 'blue');
 
+      // Spin up the activity detection worker. Each pane gets its own worker
+      // so buffers stay isolated. Falls back to inline if Worker is unsupported.
+      this._initActivityWorker();
+
       // Initialize mobile scroll/type mode after terminal is in DOM
       this.initMobileInputMode();
 
@@ -348,33 +360,18 @@ class TerminalPane {
       // resized to the actual (smaller) dimensions. That mismatch garbles
       // the display and forces users to type "reset".
       //
-      // Double-rAF ensures the grid layout is fully calculated before fit.
+      // Single rAF: enough for the browser to finish one layout pass.
+      // The old double-rAF + 200ms timeout added ~230ms before WS connected;
+      // ResizeObserver already handles late layout shifts via safeFit().
       requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          try {
-            this.fitAddon.fit();
-            this._log('Fitted: ' + this.term.cols + 'x' + this.term.rows);
-          } catch (e) {
-            this._log('fit() failed: ' + e.message);
-          }
-
-          // NOW connect with correct dimensions
-          this._log('Calling connect()...');
-          this.connect();
-
-          // Safety refit after 200ms - catches edge cases where the grid
-          // is still settling (e.g., CSS transitions, slow layout)
-          setTimeout(() => {
-            if (this.fitAddon) {
-              try {
-                this.fitAddon.fit();
-                if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-                  this.ws.send(JSON.stringify({ type: 'resize', cols: this.term.cols, rows: this.term.rows }));
-                }
-              } catch (_) {}
-            }
-          }, 200);
-        });
+        try {
+          this.fitAddon.fit();
+          this._log('Fitted: ' + this.term.cols + 'x' + this.term.rows);
+        } catch (e) {
+          this._log('fit() failed: ' + e.message);
+        }
+        this._log('Calling connect()...');
+        this.connect();
       });
 
       // Custom key handler for Ctrl+C (copy), Ctrl+V (paste), Shift+Enter
@@ -489,6 +486,17 @@ class TerminalPane {
 
       this.term.onData((data) => {
         if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+          // Local echo: immediately render printable ASCII without waiting for
+          // the server round-trip. Cuts perceived keystroke latency on mobile
+          // from ~round-trip-time to ~0ms. Control chars (backspace 0x7F, arrows
+          // 0x1B sequences, enter 0x0D) are excluded — the PTY transforms those
+          // and echoes back different output (e.g. backspace → erase + cursor move).
+          if (/^[\x20-\x7E]+$/.test(data)) {
+            this.term.write(data);
+            this._localEchoBuf += data;
+            clearTimeout(this._localEchoTimer);
+            this._localEchoTimer = setTimeout(() => { this._localEchoBuf = ''; }, 500);
+          }
           this.ws.send(JSON.stringify({ type: 'input', data }));
         }
       });
@@ -665,6 +673,7 @@ class TerminalPane {
         this._reconnectAttempts++;
         const delay = Math.min(2000 * this._reconnectAttempts, 10000);
         this._log('Reconnecting in ' + delay + 'ms (attempt ' + this._reconnectAttempts + ')');
+        this._status('[Connection lost. Reconnecting in ' + (delay / 1000) + 's… (' + this._reconnectAttempts + '/' + this._maxReconnectAttempts + ')]', 'yellow');
         clearTimeout(this.reconnectTimer);
         this.reconnectTimer = setTimeout(() => this.connect(), delay);
       } else {
@@ -1043,16 +1052,42 @@ class TerminalPane {
    * @param {string} data - Raw terminal output
    */
   _enqueueWrite(data) {
-    this._writeBuf += data;
+    // Suppress chars already shown via local echo to prevent double-display.
+    // Matches a prefix of printable chars against _localEchoBuf; stops at the
+    // first mismatch (e.g. ANSI codes the shell injected alongside the echo).
+    if (this._localEchoBuf && data.length > 0) {
+      let n = 0;
+      while (n < data.length && n < this._localEchoBuf.length
+             && data[n] === this._localEchoBuf[n]) { n++; }
+      if (n > 0) {
+        this._localEchoBuf = this._localEchoBuf.slice(n);
+        data = data.slice(n);
+        if (!data) return;
+      }
+    }
+
     this._activitySample += data;
 
     if (this._isFocused) {
-      // Active terminal: flush every frame for real-time responsiveness
+      // Small keystroke echoes (≤ 8 bytes, no pending burst): write immediately
+      // instead of waiting up to 16ms for the next animation frame.
+      // This is the dominant path during interactive typing — each char echoed
+      // by the PTY arrives as a tiny chunk with nothing else buffered.
+      if (data.length <= 8 && !this._writeBuf) {
+        this.term.write(data);
+        this._trackActivityForCompletion();
+        return;
+      }
+
+      // Larger output bursts: accumulate and flush once per frame so a
+      // rapid stream of chunks doesn't submit hundreds of xterm.write calls.
+      this._writeBuf += data;
       if (this._bgFlushTimer) { clearTimeout(this._bgFlushTimer); this._bgFlushTimer = null; }
       if (!this._writeRaf) {
         this._writeRaf = requestAnimationFrame(() => this._flushWriteBuffer());
       }
     } else {
+      this._writeBuf += data;
       // Background terminal: throttled flush to yield main thread to focused pane
       if (!this._bgFlushTimer) {
         this._bgFlushTimer = setTimeout(() => {
@@ -1098,15 +1133,20 @@ class TerminalPane {
     // Track completion (debounced internally)
     this._trackActivityForCompletion();
 
-    // Debounce activity detection to at most once per 200ms.
-    // Skip for unfocused terminals to avoid wasting CPU on regex
-    // parsing when the result won't be visible anyway.
+    // Debounce activity analysis to at most once per 200ms.
+    // Skip for unfocused terminals — result won't be visible anyway.
     if (!this._activityDebounceTimer) {
       this._activityDebounceTimer = setTimeout(() => {
         this._activityDebounceTimer = null;
         const sample = this._activitySample;
         this._activitySample = '';
-        if (sample && this._isFocused) {
+        if (!sample || !this._isFocused) return;
+
+        if (this._activityWorker) {
+          // Off-main-thread: send to worker, result comes back via onmessage
+          this._activityWorker.postMessage({ type: 'analyze', data: sample });
+        } else {
+          // Inline fallback (Worker not supported or failed to load)
           this._detectActivity(sample);
           this._analyzeForAutoTrust(sample);
         }
@@ -1116,7 +1156,74 @@ class TerminalPane {
 
 
   /* ═══════════════════════════════════════════════════════════
-     ACTIVITY DETECTION
+     ACTIVITY WORKER
+     ═══════════════════════════════════════════════════════════ */
+
+  /**
+   * Spin up the activity-worker.js Web Worker for this pane.
+   * The worker handles ANSI stripping + regex matching off the main thread.
+   * If Workers are unavailable (old browser, sandboxed CSP), falls back
+   * to the inline _detectActivity / _analyzeForAutoTrust methods.
+   */
+  _initActivityWorker() {
+    if (typeof Worker === 'undefined') return;
+    try {
+      this._activityWorker = new Worker('activity-worker.js');
+      this._activityWorker.onmessage = (e) => {
+        const { activity, trust } = e.data;
+
+        // Handle activity result
+        if (activity && (!this._currentActivity ||
+            this._currentActivity.type !== activity.type ||
+            this._currentActivity.detail !== activity.detail)) {
+          this._currentActivity = activity;
+          const el = document.getElementById(this.containerId);
+          if (el) {
+            el.dispatchEvent(new CustomEvent('terminal-activity', {
+              bubbles: true,
+              detail: { sessionId: this.sessionId, activity },
+            }));
+          }
+        }
+
+        // Handle auto-trust result
+        if (trust) {
+          if (trust.isDangerous) {
+            if (!this._needsInput) {
+              this._needsInput = true;
+              const el = document.getElementById(this.containerId);
+              if (el) el.dispatchEvent(new CustomEvent('terminal-needs-input', {
+                bubbles: true,
+                detail: { sessionId: this.sessionId, needsInput: true },
+              }));
+            }
+          } else if (this._autoTrustEnabled) {
+            const now = Date.now();
+            if (now - this._autoTrustCooldown >= 3000 && this.ws && this.ws.readyState === WebSocket.OPEN) {
+              this.ws.send(JSON.stringify({ type: 'input', data: '\r' }));
+              this._autoTrustCooldown = now;
+            }
+          } else if (!this._needsInput) {
+            this._needsInput = true;
+            const el = document.getElementById(this.containerId);
+            if (el) el.dispatchEvent(new CustomEvent('terminal-needs-input', {
+              bubbles: true,
+              detail: { sessionId: this.sessionId, needsInput: true },
+            }));
+          }
+        }
+      };
+      this._activityWorker.onerror = () => {
+        // Worker failed — fall back to inline detection silently
+        this._activityWorker = null;
+      };
+    } catch (_) {
+      this._activityWorker = null;
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════════
+     ACTIVITY DETECTION  (inline fallback — used when Worker unavailable)
      Parses terminal output in real-time for Claude Code patterns
      and dispatches 'terminal-activity' events so the app layer
      can display what each pane is currently doing.
@@ -1436,9 +1543,12 @@ class TerminalPane {
     clearTimeout(this._activityDebounceTimer);
     clearTimeout(this._bgFlushTimer);
     clearTimeout(this._needsInputTimer);
+    clearTimeout(this._localEchoTimer);
+    this._localEchoBuf = '';
     if (this._writeRaf) cancelAnimationFrame(this._writeRaf);
     this._writeBuf = '';
     this._activitySample = '';
+    if (this._activityWorker) { try { this._activityWorker.terminate(); } catch (_) {} this._activityWorker = null; }
     if (this._touchScrollCleanup) this._touchScrollCleanup();
     if (this._resizeObserver) this._resizeObserver.disconnect();
     if (this.ws) { this.ws.onmessage = null; this.ws.onclose = null; this.ws.close(); }

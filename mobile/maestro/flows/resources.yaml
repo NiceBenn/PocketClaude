@@ -1,6 +1,6 @@
 # resources.yaml - Verifies the Resources screen renders with system metrics.
 # Shows CPU, memory, and per-session resource usage.
-appId: com.myrlin.mobile
+appId: io.myrlin.workbook
 ---
 - launchApp:
     clearState: true

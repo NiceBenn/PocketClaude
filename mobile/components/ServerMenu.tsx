@@ -26,7 +26,7 @@ import { useServerStore } from '@/stores/server-store';
 import { createAPIClient } from '@/services/api-client';
 import { fonts } from '@/theme/fonts';
 import type { ConnectionStatus, ServerConnection } from '@/types/api';
-import type { MyrlinTheme } from '@/theme/types';
+import type { PocketClaudeTheme } from '@/theme/types';
 
 /** Props for the ServerMenu component */
 export interface ServerMenuProps {
@@ -52,7 +52,7 @@ const STATUS_LABELS: Record<ConnectionStatus, string> = {
  */
 function statusColor(
   status: ConnectionStatus,
-  colors: MyrlinTheme['colors']
+  colors: PocketClaudeTheme['colors']
 ): string {
   switch (status) {
     case 'connected':
@@ -260,10 +260,10 @@ export function ServerMenu({ visible, onClose }: ServerMenuProps) {
 
 /**
  * Generate themed styles for ServerMenu.
- * @param theme - Active MyrlinTheme
+ * @param theme - Active PocketClaudeTheme
  * @returns StyleSheet
  */
-function getStyles(theme: MyrlinTheme) {
+function getStyles(theme: PocketClaudeTheme) {
   const base: Record<string, ViewStyle | TextStyle> = {
     backdrop: {
       flex: 1,

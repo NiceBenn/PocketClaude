@@ -1,7 +1,7 @@
 /**
  * manual-connect.tsx - Manual server connection form.
  *
- * Allows users to connect to a Myrlin server by entering the URL
+ * Allows users to connect to a PocketClaude server by entering the URL
  * and password manually. Validates the URL, authenticates via the
  * login endpoint, and stores the server connection on success.
  */
@@ -126,7 +126,7 @@ export default function ManualConnectScreen() {
 
       if (result.success) {
         addServer({
-          name: serverName.trim() || 'Myrlin Server',
+          name: serverName.trim() || 'PocketClaude Server',
           url,
           token: result.token,
           tunnelType: 'lan',
@@ -186,7 +186,7 @@ export default function ManualConnectScreen() {
             },
           ]}
         >
-          Enter your Myrlin server URL and password. You can find the password
+          Enter your PocketClaude server URL and password. You can find the password
           in the terminal output when starting the server.
         </Text>
 

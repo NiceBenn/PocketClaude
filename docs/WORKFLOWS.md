@@ -1,6 +1,6 @@
-# Myrlin Workbook - Workflows Guide
+# PocketClaude - Workflows Guide
 
-A practical guide to using Myrlin Workbook's features, from basic workspace management to advanced autonomous task workflows.
+A practical guide to using PocketClaude Workbook's features, from basic workspace management to advanced autonomous task workflows.
 
 ---
 
@@ -25,7 +25,7 @@ A practical guide to using Myrlin Workbook's features, from basic workspace mana
 ### Installation
 
 ```bash
-npx myrlin-workbook
+pocketclaude
 ```
 
 This starts the GUI server on `http://localhost:3456` and opens your browser.
@@ -235,7 +235,7 @@ When creating a new session, template chips appear above the form. Click one to 
 
 ## Cost Tracking
 
-Myrlin tracks token usage and estimated costs for Claude sessions.
+PocketClaude tracks token usage and estimated costs for Claude sessions.
 
 ### How It Works
 
