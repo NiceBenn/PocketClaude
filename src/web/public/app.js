@@ -1095,6 +1095,13 @@ class CWMApp {
       this.els.updateCloseBtn.addEventListener('click', () => this.hideUpdateModal());
     }
 
+    window.addEventListener('beforeunload', e => {
+      if (document.querySelector('.files-save-btn.dirty')) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
     // Global keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       // Ctrl+K / Cmd+K - Quick Switcher
@@ -1127,11 +1134,14 @@ class CWMApp {
         e.preventDefault();
         if (this.state.token && this.state.settings.enableWorktreeTasks) this.openNewTaskDialog();
       }
-      // Ctrl+S / Cmd+S - Save current file (Files tab only)
-      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-        if (this._activeTasksTab === 'files' && this._filesEditorCurrentFile) {
+      // Save only the visible editor, never a file hidden behind another tab.
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        const pane = e.target.closest?.('.files-editor-pane') ||
+          (this.state.viewMode === 'tasks' && this._activeTasksTab === 'files'
+            ? document.querySelector('#tasks-files-panel .files-editor-pane') : null);
+        if (pane?.getClientRects().length && pane._editor) {
           e.preventDefault();
-          this._saveCurrentFile();
+          this._saveCurrentFile(pane);
         }
       }
       // Escape
@@ -2307,6 +2317,12 @@ class CWMApp {
 
   async selectWorkspace(id) {
     const ws = this.state.workspaces.find(w => w.id === id) || null;
+    const panel = document.getElementById('tasks-files-panel');
+    if (panel?._wsId && panel._wsId !== ws?.id) {
+      if (!this._closeFileEditor(panel)) return;
+      panel.replaceChildren();
+      delete panel._wsId;
+    }
     this.state.activeWorkspace = ws;
 
     // Persist to localStorage
@@ -2336,9 +2352,6 @@ class CWMApp {
       // Reset git selection so the right pane doesn't show stale data from old workspace
       this._selectedGitCommit = null;
       this._selectedGitFile = null;
-      // Force files panel to re-init for the new workspace
-      const filesPanel = document.getElementById('tasks-files-panel');
-      if (filesPanel) delete filesPanel._wsId;
       // Re-render the active tab
       const tab = this._activeTasksTab;
       if (tab === 'worktree') this.renderTasksView();
@@ -5394,13 +5407,6 @@ class CWMApp {
     const strip = document.getElementById('tasks-tab-strip');
     if (!strip) return;
 
-    // Guard: prompt before leaving files tab with unsaved changes
-    if (this._activeTasksTab === 'files' && name !== 'files' && this._filesEditorDirty) {
-      const ok = window.confirm('Unsaved changes in ' + this._filesEditorCurrentFile + '. Discard?');
-      if (!ok) return;
-      this._filesEditorDirty = false;
-    }
-
     // Update tab buttons
     strip.querySelectorAll('.tasks-tab').forEach(t => {
       const active = t.dataset.tasksTab === name;
@@ -5712,11 +5718,11 @@ class CWMApp {
 
     const sidebar = document.createElement('div');
     sidebar.className = 'files-sidebar';
-    sidebar.id = 'files-tree';
+    if (panel.id === 'tasks-files-panel') sidebar.id = 'files-tree';
 
     const editorPane = document.createElement('div');
     editorPane.className = 'files-editor-pane';
-    editorPane.id = 'files-editor-pane';
+    if (panel.id === 'tasks-files-panel') editorPane.id = 'files-editor-pane';
     const editorPlaceholder = document.createElement('div');
     editorPlaceholder.className = 'tasks-placeholder';
     editorPlaceholder.textContent = 'Select a file to edit';
@@ -5793,11 +5799,10 @@ class CWMApp {
         } else {
           row.addEventListener('click', () => {
             const fileContainer = container.closest('.files-container');
-            if (fileContainer) {
-              fileContainer.querySelectorAll('.files-tree-row').forEach(r => r.classList.remove('active'));
-            }
+            if (!fileContainer || !this._closeFileEditor(fileContainer)) return;
+            fileContainer.querySelectorAll('.files-tree-row').forEach(r => r.classList.remove('active'));
             row.classList.add('active');
-            this._openFileInEditor(workspaceId, entry.path);
+            this._openFileInEditor(fileContainer.querySelector('.files-editor-pane'), workspaceId, entry.path);
           });
           container.appendChild(row);
         }
@@ -5811,108 +5816,70 @@ class CWMApp {
     }
   }
 
-  /**
-   * Open a file in the editor pane. Prompts to discard if editor is dirty.
-   * @param {string} workspaceId - Active workspace ID
-   * @param {string} filePath - Relative path to the file
-   */
-  async _openFileInEditor(workspaceId, filePath) {
-    const pane = document.getElementById('files-editor-pane');
-    if (!pane) return;
-
-    if (this._filesEditorDirty) {
-      const confirmed = window.confirm('Unsaved changes in ' + this._filesEditorCurrentFile + '. Discard?');
-      if (!confirmed) return;
+  _closeFileEditor(container) {
+    const pane = container.querySelector('.files-editor-pane');
+    const editor = pane?._editor;
+    if (!editor) return true;
+    if (editor.saving) {
+      this.showToast('Wait for the current save to finish.', 'info');
+      return false;
     }
-
-    pane.replaceChildren();
-    const loadingEl = document.createElement('div');
-    loadingEl.className = 'tasks-placeholder';
-    loadingEl.textContent = 'Loading file\u2026';
-    pane.appendChild(loadingEl);
-
-    try {
-      const data = await this.api('GET', `/api/files/content?workspaceId=${encodeURIComponent(workspaceId)}&file=${encodeURIComponent(filePath)}`);
-
-      pane.replaceChildren();
-
-      const header = document.createElement('div');
-      header.className = 'files-editor-header';
-
-      const fileNameEl = document.createElement('span');
-      fileNameEl.className = 'files-editor-filename';
-      fileNameEl.textContent = filePath;
-
-      const saveBtn = document.createElement('button');
-      saveBtn.className = 'files-save-btn';
-      saveBtn.textContent = 'Save';
-      saveBtn.disabled = true;
-      saveBtn.addEventListener('click', () => this._saveCurrentFile(workspaceId));
-
-      header.appendChild(fileNameEl);
-      header.appendChild(saveBtn);
-      pane.appendChild(header);
-
-      const editorContainer = document.createElement('div');
-      editorContainer.className = 'files-cm-container';
-      pane.appendChild(editorContainer);
-
-      this._filesEditorDirty = false;
-      this._filesEditorCurrentFile = filePath;
-      this._filesEditorWorkspaceId = workspaceId;
-      this._filesSaveBtn = saveBtn;
-      this._filesEditorFilenameEl = fileNameEl;
-
-      await this._initCodeMirror(editorContainer, data.content, data.language, saveBtn);
-
-    } catch (err) {
-      pane.replaceChildren();
-      const errEl = document.createElement('div');
-      errEl.className = 'tasks-placeholder tasks-placeholder--error';
-      errEl.textContent = 'Failed to load file: ' + (err.message || 'unknown');
-      pane.appendChild(errEl);
-    }
+    if (editor.dirty && !window.confirm('Unsaved changes in ' + editor.file + '. Discard?')) return false;
+    editor.view?.destroy();
+    delete pane._editor;
+    return true;
   }
 
-  /**
-   * Initialize a CodeMirror 6 editor in container. Lazy-loads CM from CDN.
-   * @param {HTMLElement} container - Mount point
-   * @param {string} content - Initial document text
-   * @param {string} language - Language hint (for future syntax extension)
-   * @param {HTMLButtonElement} saveBtn - Save button to enable on change
-   */
-  async _initCodeMirror(container, content, language, saveBtn) {
-    if (!window.__cmLoaded) {
-      await this._loadCodeMirror();
+  async _openFileInEditor(pane, workspaceId, file) {
+    const editor = { workspaceId, file, dirty: false, saving: false };
+    pane._editor = editor;
+    pane.textContent = 'Loading file…';
+    try {
+      const params = new URLSearchParams({ workspaceId, file });
+      const data = await this.api('GET', '/api/files/content?' + params);
+      if (!window.__cmLoaded) await this._loadCodeMirror();
+      if (pane._editor !== editor || !pane.isConnected) return;
+      editor.version = data.version;
+      const header = document.createElement('div');
+      header.className = 'files-editor-header';
+      const label = editor.label = document.createElement('span');
+      label.className = 'files-editor-filename';
+      label.textContent = file;
+      const button = editor.button = document.createElement('button');
+      button.className = 'files-save-btn';
+      button.textContent = 'Save';
+      button.disabled = true;
+      button.addEventListener('click', () => this._saveCurrentFile(pane));
+      header.append(label, button);
+      const container = document.createElement('div');
+      container.className = 'files-cm-container';
+      pane.replaceChildren(header, container);
+
+      const { basicSetup, EditorView, EditorState } = window.__cm;
+      editor.view = new EditorView({
+        state: EditorState.create({
+          doc: data.content,
+          extensions: [
+            basicSetup,
+            EditorView.updateListener.of(update => {
+              if (!update.docChanged) return;
+              editor.dirty = true;
+              label.textContent = '• ' + file;
+              button.classList.add('dirty');
+              if (!editor.saving) {
+                button.disabled = false;
+                button.textContent = 'Save';
+              }
+            }),
+          ],
+        }),
+        parent: container,
+      });
+    } catch (err) {
+      if (pane._editor !== editor) return;
+      delete pane._editor;
+      pane.textContent = 'Failed to load file: ' + err.message;
     }
-
-    const { basicSetup, EditorView, EditorState } = window.__cm;
-
-    const view = new EditorView({
-      state: EditorState.create({
-        doc: content,
-        extensions: [
-          basicSetup,
-          EditorView.updateListener.of(update => {
-            if (update.docChanged) {
-              this._filesEditorDirty = true;
-              if (saveBtn) {
-                saveBtn.disabled = false;
-                saveBtn.classList.add('dirty');
-              }
-              if (this._filesEditorFilenameEl && this._filesEditorCurrentFile) {
-                if (!this._filesEditorFilenameEl.textContent.startsWith('\u2022 ')) {
-                  this._filesEditorFilenameEl.textContent = '\u2022 ' + this._filesEditorCurrentFile;
-                }
-              }
-            }
-          }),
-        ],
-      }),
-      parent: container,
-    });
-
-    this._filesEditorView = view;
   }
 
   /**
@@ -5943,51 +5910,31 @@ class CWMApp {
     });
   }
 
-  /**
-   * Save the current file. Shows Saving… / Saved ✓ / Save failed feedback.
-   * @param {string} [workspaceId] - Falls back to tracked _filesEditorWorkspaceId
-   */
-  async _saveCurrentFile(workspaceId) {
-    const ws = workspaceId || this._filesEditorWorkspaceId;
-    const file = this._filesEditorCurrentFile;
-    const view = this._filesEditorView;
-
-    if (!ws || !file || !view) return;
-
-    const content = view.state.doc.toString();
-
+  async _saveCurrentFile(pane) {
+    const editor = pane._editor;
+    if (!editor?.dirty || editor.saving || !pane.getClientRects().length) return;
+    const { workspaceId, file, view, button, label, version } = editor;
+    const doc = view.state.doc;
+    editor.saving = true;
+    button.disabled = true;
+    button.textContent = 'Saving…';
     try {
-      if (this._filesSaveBtn) {
-        this._filesSaveBtn.disabled = true;
-        this._filesSaveBtn.textContent = 'Saving\u2026';
-      }
-
-      await this.api('POST', '/api/files/save', { workspaceId: ws, file, content });
-
-      this._filesEditorDirty = false;
-      if (this._filesSaveBtn) {
-        this._filesSaveBtn.classList.remove('dirty');
-        this._filesSaveBtn.textContent = 'Saved \u2713';
-        setTimeout(() => {
-          if (this._filesSaveBtn) {
-            this._filesSaveBtn.textContent = 'Save';
-            this._filesSaveBtn.disabled = !this._filesEditorDirty;
-          }
-        }, 1500);
-      }
-      if (this._filesEditorFilenameEl && this._filesEditorCurrentFile) {
-        this._filesEditorFilenameEl.textContent = this._filesEditorCurrentFile;
+      const result = await this.api('POST', '/api/files/save', { workspaceId, file, content: doc.toString(), version });
+      editor.version = result.version;
+      if (view.state.doc === doc) {
+        editor.dirty = false;
+        label.textContent = file;
+        button.classList.remove('dirty');
+        button.textContent = 'Saved ✓';
+      } else {
+        button.textContent = 'Save';
       }
     } catch (err) {
-      if (this._filesSaveBtn) {
-        this._filesSaveBtn.disabled = false;
-        this._filesSaveBtn.textContent = 'Save failed';
-        setTimeout(() => {
-          if (this._filesSaveBtn) this._filesSaveBtn.textContent = 'Save';
-        }, 2000);
-      }
-      console.error('Save failed:', err);
-      alert('Save failed: ' + (err.message || 'unknown error'));
+      button.textContent = 'Retry save';
+      this.showToast('Save failed: ' + err.message, 'error');
+    } finally {
+      editor.saving = false;
+      button.disabled = !editor.dirty;
     }
   }
 
@@ -7930,6 +7877,7 @@ class CWMApp {
 
     if (isTasks) {
       this._initTasksTabs();
+      if (this._activeTasksTab === 'files') this.renderTasksFilesPanel();
       if (!this._activeTasksTab || this._activeTasksTab === 'worktree') {
         this.renderTasksView();
       }
@@ -11572,7 +11520,7 @@ class CWMApp {
     if (!paneEl) return;
     const termContainer = document.getElementById(`term-container-${slotIdx}`);
     const viewContainer = document.getElementById(`pane-view-${slotIdx}`);
-    if (!termContainer || !viewContainer) return;
+    if (!termContainer || !viewContainer || !this._closeFileEditor(viewContainer)) return;
 
     termContainer.hidden = true;
     viewContainer.hidden = false;
@@ -11608,6 +11556,7 @@ class CWMApp {
     const termContainer = document.getElementById(`term-container-${slotIdx}`);
     const viewContainer = document.getElementById(`pane-view-${slotIdx}`);
 
+    if (viewContainer && !this._closeFileEditor(viewContainer)) return;
     if (viewContainer) { viewContainer.hidden = true; viewContainer.replaceChildren(); }
     if (termContainer) termContainer.hidden = false;
 

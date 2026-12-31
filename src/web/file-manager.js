@@ -2,6 +2,30 @@
 
 const fs = require('fs');
 const path = require('path');
+const { createHash, randomUUID } = require('node:crypto');
+
+const MAX_BYTES = 5 * 1024 * 1024;
+const saving = new Set();
+
+function conflict() {
+  return Object.assign(new Error('File or project directory changed. Copy your edits, then reopen the file.'), { status: 409 });
+}
+
+function tooLarge() {
+  return Object.assign(new Error('File exceeds the 5 MiB editor limit.'), { status: 413 });
+}
+
+// Include the resolved path so identical files in different worktrees are distinct.
+function versionOf(target, bytes) {
+  return createHash('sha256').update(target).update('\0').update(bytes).digest('hex');
+}
+
+async function resolveFile(root, file) {
+  const realRoot = await fs.promises.realpath(root);
+  const target = validatePath(realRoot, file);
+  if (await fs.promises.realpath(target) !== target) throw conflict();
+  return target;
+}
 
 /**
  * Map of file extensions to CodeMirror language names.
@@ -92,58 +116,48 @@ async function getTree(workingDir, subpath = '') {
   return { path: subpath || '/', entries: result };
 }
 
-/**
- * GET /api/files/content
- * Returns file content as UTF-8 text with a language hint for CodeMirror.
- * Rejects files larger than 5MB.
- *
- * @param {string} workingDir - Workspace root directory
- * @param {string} file - Relative path to the file
- * @returns {Promise<{content: string, language: string, size: number, path: string}>}
- */
 async function getContent(workingDir, file) {
-  if (!file) throw new Error('file is required');
-  const root = path.resolve(workingDir);
-  const target = validatePath(root, file);
-
+  const target = await resolveFile(workingDir, file);
   const stat = await fs.promises.stat(target);
-  if (stat.size > 5 * 1024 * 1024) throw new Error('File too large (> 5MB)');
-
-  const content = await fs.promises.readFile(target, 'utf8');
+  if (stat.size > MAX_BYTES) throw tooLarge();
+  const bytes = await fs.promises.readFile(target);
+  if (bytes.length > MAX_BYTES) throw tooLarge();
   const ext = path.extname(file).slice(1).toLowerCase();
   return {
-    content,
+    content: bytes.toString('utf8'),
     language: EXT_TO_LANG[ext] || 'text',
-    size: stat.size,
+    size: bytes.length,
     path: file,
+    version: versionOf(target, bytes),
   };
 }
 
-/**
- * POST /api/files/save
- * Atomically writes file content by writing to a temp file then renaming.
- * Creates parent directories if they don't exist.
- *
- * @param {string} workingDir - Workspace root directory
- * @param {string} file - Relative path to the file
- * @param {string} content - UTF-8 text content to write
- * @returns {Promise<{ok: boolean}>}
- */
-async function saveContent(workingDir, file, content) {
-  if (!file) throw new Error('file is required');
-  if (typeof content !== 'string') throw new Error('content must be a string');
-  const root = path.resolve(workingDir);
-  const target = validatePath(root, file);
+async function saveContent(workingDir, file, content, version) {
+  if (!version) throw conflict();
+  if (Buffer.byteLength(content, 'utf8') > MAX_BYTES) throw tooLarge();
 
-  // Ensure parent directory exists
-  await fs.promises.mkdir(path.dirname(target), { recursive: true });
-
-  // Atomic write: write to temp file then rename into place
-  const tmp = target + '.tmp.' + Date.now();
-  await fs.promises.writeFile(tmp, content, 'utf8');
-  await fs.promises.rename(tmp, target);
-
-  return { ok: true };
+  let target;
+  try {
+    target = await resolveFile(workingDir, file);
+  } catch (err) {
+    if (err.code === 'ENOENT') throw conflict();
+    throw err;
+  }
+  if (saving.has(target)) throw conflict();
+  saving.add(target);
+  const tmp = target + '.tmp.' + randomUUID();
+  try {
+    await fs.promises.writeFile(tmp, content, { flag: 'wx', mode: 0o600 });
+    const stat = await fs.promises.stat(target);
+    if (stat.size > MAX_BYTES) throw conflict();
+    await fs.promises.chmod(tmp, stat.mode & 0o777);
+    if (versionOf(target, await fs.promises.readFile(target)) !== version) throw conflict();
+    await fs.promises.rename(tmp, target);
+    return { ok: true, version: versionOf(target, content) };
+  } finally {
+    saving.delete(target);
+    await fs.promises.rm(tmp, { force: true });
+  }
 }
 
 module.exports = { getTree, getContent, saveContent };

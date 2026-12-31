@@ -215,6 +215,8 @@ const app = express();
 // ─── Core Middleware ────────────────────────────────────────
 
 app.use(require('compression')());
+// Escaped JSON can take up to six bytes per byte of editor text.
+app.post('/api/files/save', express.json({ limit: '31mb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
@@ -7825,7 +7827,7 @@ app.get('/api/files/tree', requireAuth, async (req, res) => {
 /**
  * GET /api/files/content?workspaceId=<id>&file=<rel>
  * Returns file content as text with a CodeMirror language hint.
- * Rejects files larger than 1MB.
+ * Rejects files larger than 5 MiB.
  */
 app.get('/api/files/content', requireAuth, async (req, res) => {
   try {
@@ -7840,19 +7842,19 @@ app.get('/api/files/content', requireAuth, async (req, res) => {
     const result = await fileManager.getContent(workingDir, file);
     res.json(result);
   } catch (err) {
-    const status = err.message.includes('traversal') ? 403 : 500;
+    const status = err.status || (err.message.includes('traversal') ? 403 : 500);
     res.status(status).json({ error: err.message });
   }
 });
 
 /**
  * POST /api/files/save
- * Body: { workspaceId, file, content }
+ * Body: { workspaceId, file, content, version }
  * Atomically saves file content (write temp → rename).
  */
 app.post('/api/files/save', requireAuth, async (req, res) => {
   try {
-    const { workspaceId, file, content } = req.body || {};
+    const { workspaceId, file, content, version } = req.body || {};
     if (!workspaceId) return res.status(400).json({ error: 'workspaceId required' });
     if (!file) return res.status(400).json({ error: 'file required' });
     if (typeof content !== 'string') return res.status(400).json({ error: 'content must be a string' });
@@ -7861,10 +7863,10 @@ app.post('/api/files/save', requireAuth, async (req, res) => {
     if (!ws) return res.status(404).json({ error: 'Workspace not found' });
     const workingDir = resolveWorkspaceDir(store, workspaceId);
     if (!workingDir) return res.status(400).json({ error: 'Workspace has no sessions with a working directory' });
-    const result = await fileManager.saveContent(workingDir, file, content);
+    const result = await fileManager.saveContent(workingDir, file, content, version);
     res.json(result);
   } catch (err) {
-    const status = err.message.includes('traversal') ? 403 : 500;
+    const status = err.status || (err.message.includes('traversal') ? 403 : 500);
     res.status(status).json({ error: err.message });
   }
 });
@@ -8548,6 +8550,7 @@ app.get('/api/claudefiles/read', requireAuth, (req, res) => {
 });
 
 app.use((err, req, res, _next) => {
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large.' });
   console.error('[Server] Unhandled route error:', err.message || err);
   if (!res.headersSent) {
     res.status(500).json({ error: 'Internal server error' });
