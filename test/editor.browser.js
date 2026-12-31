@@ -71,4 +71,25 @@ test('editor keeps changes typed during a save and ignores shortcuts from other 
   await save.click();
   assert.equal((await result).status(), 409);
   assert.equal(fs.readFileSync(file, 'utf8'), 'external');
+
+  await p.click('button[data-mode=costs]');
+  await p.waitForSelector('.costs-card-value');
+  let releaseDay;
+  const dayGate = new Promise(resolve => { releaseDay = resolve; });
+  await p.route('**/api/cost/dashboard?period=day', async r => { await dayGate; await r.continue(); });
+  const dayRequest = p.waitForRequest('**/api/cost/dashboard?period=day');
+  await p.click('button[data-period=day]');
+  await dayRequest;
+  await p.click('button[data-period=month]');
+  await p.waitForSelector('.costs-card-label:text("Burn Rate")');
+  const dayResponse = p.waitForResponse('**/api/cost/dashboard?period=day');
+  releaseDay();
+  await (await dayResponse).finished();
+  await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await p.locator('button[data-period=month]').getAttribute('class'), 'costs-period-btn active');
+  assert.match(await p.locator('#costs-body').textContent(), /Burn Rate/);
+  await p.evaluate(() => window.cwm.startSession('missing'));
+  const messages = await p.locator('.toast').allTextContents();
+  assert(messages.some(message => message.includes('Session not found')), JSON.stringify(messages));
+  assert(!messages.some(message => message.includes('Session started')));
 });

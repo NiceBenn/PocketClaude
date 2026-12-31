@@ -12,6 +12,7 @@ async _loadCostsImpl(period) {
     period = this._costsPeriod || 'week';
   }
   this._costsPeriod = period;
+  const request = this._costsRequest = (this._costsRequest || 0) + 1;
 
   // Update period selector active state
   if (this.els.costsPeriodSelector) {
@@ -25,8 +26,9 @@ async _loadCostsImpl(period) {
 
   try {
     const data = await this.api('GET', `/api/cost/dashboard?period=${period}`);
-    this.renderCostsDashboard(data);
+    if (request === this._costsRequest) this.renderCostsDashboard(data);
   } catch (err) {
+    if (request !== this._costsRequest) return;
     body.innerHTML = `<div class="costs-loading">Failed to load cost data: ${err.message}</div>`;
   }
 },
@@ -354,7 +356,7 @@ _sortCostsTable(tbody) {
   };
 
   let rowsHtml = '';
-  for (const s of sorted.slice(0, 50)) {
+  for (const s of sorted) {
     // Phase 18-04 (COST-02/03): mirror the initial-render's em-dash
     // logic on every sort re-render so the disclosure does not drop
     // when the user clicks a column header.
@@ -372,6 +374,7 @@ _sortCostsTable(tbody) {
     </tr>`;
   }
   tbody.innerHTML = rowsHtml;
+  document.getElementById('costs-sessions-search')?.dispatchEvent(new Event('input'));
 
   // Re-wire row clicks
   tbody.querySelectorAll('.costs-session-row').forEach(row => {

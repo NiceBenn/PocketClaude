@@ -849,10 +849,13 @@ class CWMApp {
         btn.style.opacity = '0.5';
         try {
           await this.api('POST', '/api/cost/recompute');
-        } catch (_) {}
-        await this.loadCosts();
-        btn.disabled = false;
-        btn.style.opacity = '';
+          await this.loadCosts();
+        } catch (err) {
+          this.showToast(err.message || 'Cost refresh failed', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.style.opacity = '';
+        }
       });
     }
     if (this.els.costsPeriodSelector) {
@@ -15915,13 +15918,19 @@ class CWMApp {
    */
   async loadCosts(period) {
     if (!window.__cwmCostsLoaded) {
-      await new Promise((resolve, reject) => {
+      this._costsScript ||= new Promise((resolve, reject) => {
         const s = document.createElement('script');
         s.src = 'app-costs.js';
         s.onload = resolve;
         s.onerror = reject;
         document.head.appendChild(s);
       });
+      try { await this._costsScript; }
+      catch {
+        this._costsScript = null;
+        this.els.costsBody.textContent = 'Unable to load costs. Try refreshing.';
+        return;
+      }
     }
     return this._loadCostsImpl(period);
   }
@@ -15943,6 +15952,10 @@ class CWMApp {
       const result = this._collectPricingFromTable(tbody);
       try {
         await this.api('PUT', '/api/pricing', { pricing: result });
+        this._costCache = {};
+        this._costBatchTs = 0;
+        this._fetchSessionCostsAsync();
+        this.loadCosts();
         if (status) { status.textContent = '✓ 已保存'; status.classList.add('saved'); setTimeout(() => { status.textContent = ''; status.classList.remove('saved'); }, 2000); }
       } catch (_) { this.showToast('保存失败', 'error'); }
     };

@@ -21,6 +21,13 @@ if (parentPort) {
     const { id, jsonlPath, pricing, defaultPricing } = msg;
 
     try {
+      if (msg.dashboard) {
+        const { runPrecompute, buildDashboard } = require('./cost-precompute');
+        const snapshot = runPrecompute(msg.force);
+        const result = msg.period ? buildDashboard(snapshot, msg.period, pricing) : { ok: true };
+        parentPort.postMessage({ id, result });
+        return;
+      }
       const result = calculateSessionCost(jsonlPath, pricing, defaultPricing);
       parentPort.postMessage({ id, result });
     } catch (err) {
@@ -152,6 +159,21 @@ function calculateSessionCost(jsonlPath, pricing, defaultPricing) {
     } catch (_) {
       // Skip malformed lines
     }
+  }
+
+  // Session and dashboard totals use the same separately timestamped compactions.
+  for (const { model, preTokens, postTokens } of compactionEvents) {
+    const p = pricing[model] || defaultPricing;
+    const input = preTokens * p.input / 1e6;
+    const output = postTokens * p.output / 1e6;
+    totals.input += preTokens;
+    totals.output += postTokens;
+    cost.input += input;
+    cost.output += output;
+    const row = modelBreakdown[model] ||= { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, cost: 0 };
+    row.input += preTokens;
+    row.output += postTokens;
+    row.cost += input + output;
   }
 
   // Downsample context growth to max 50 points

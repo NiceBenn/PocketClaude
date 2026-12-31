@@ -30,7 +30,7 @@ const { backupFrontend, restoreFrontend, getBackupStatus } = require('./backup')
 const td = require('../core/td-adapter');
 const { getDataDir } = require('../utils/data-dir');
 const { Worker } = require('worker_threads');
-const { runPrecompute, SNAPSHOT_PATH } = require('./cost-precompute');
+const { TOKEN_PRICING, DEFAULT_PRICING } = require('./cost-precompute');
 
 // Plan 15-01 (DISC-03): provider registry and Claude provider object.
 // The registry resolves session.provider tags to provider objects via
@@ -114,13 +114,19 @@ function getCostWorker() {
  * @returns {Promise<object>} Cost breakdown
  */
 function calculateSessionCostAsync(jsonlPath) {
+  return requestCostWorker({ jsonlPath });
+}
+
+let pricingRevision = 0;
+function requestCostWorker(job) {
+  const revision = pricingRevision;
   return new Promise((resolve, reject) => {
     const id = ++_costWorkerId;
     _costWorkerCallbacks.set(id, { resolve, reject });
     try {
       getCostWorker().postMessage({
         id,
-        jsonlPath,
+        ...job,
         pricing: getEffectivePricing(),
         defaultPricing: DEFAULT_PRICING,
       });
@@ -128,7 +134,7 @@ function calculateSessionCostAsync(jsonlPath) {
       _costWorkerCallbacks.delete(id);
       reject(err);
     }
-  });
+  }).then(result => revision === pricingRevision ? result : requestCostWorker(job));
 }
 
 /**
@@ -3080,38 +3086,6 @@ Rules:
 //  COST TRACKING
 // ──────────────────────────────────────────────────────────
 
-/**
- * Token pricing per million tokens, by model.
- * Source: https://platform.claude.com/docs/en/about-claude/pricing
- * Cache write = 5-minute cache (1.25× base input). Cache read = 0.10× base input.
- * Last verified: 2026-02-12
- */
-// Prices in RMB per million tokens
-const TOKEN_PRICING = {
-  // Current models
-  'claude-opus-4-7':            { input: 108,  output: 540,  cacheWrite: 135,   cacheRead: 10.8  },
-  'claude-opus-4-6':            { input: 36,   output: 180,  cacheWrite: 45,    cacheRead: 3.6   },
-  'claude-opus-4-5-20251101':   { input: 36,   output: 180,  cacheWrite: 45,    cacheRead: 3.6   },
-  'claude-opus-4-5':            { input: 36,   output: 180,  cacheWrite: 45,    cacheRead: 3.6   },
-  'claude-sonnet-4-6':          { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
-  'claude-sonnet-4-5-20250929': { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
-  'claude-sonnet-4-5':          { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
-  'claude-haiku-4-5-20251001':  { input: 7.2,  output: 36,   cacheWrite: 9,     cacheRead: 0.72  },
-  'claude-haiku-4-5':           { input: 7.2,  output: 36,   cacheWrite: 9,     cacheRead: 0.72  },
-  // Legacy models
-  'claude-opus-4-1-20250805':   { input: 108,  output: 540,  cacheWrite: 135,   cacheRead: 10.8  },
-  'claude-opus-4-1':            { input: 108,  output: 540,  cacheWrite: 135,   cacheRead: 10.8  },
-  'claude-opus-4-20250514':     { input: 108,  output: 540,  cacheWrite: 135,   cacheRead: 10.8  },
-  'claude-opus-4-0':            { input: 108,  output: 540,  cacheWrite: 135,   cacheRead: 10.8  },
-  'claude-sonnet-4-20250514':   { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
-  'claude-sonnet-4-0':          { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
-  'claude-3-7-sonnet-20250219': { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0   },
-  'claude-3-5-haiku-20241022':  { input: 5.76, output: 28.8, cacheWrite: 7.2,   cacheRead: 0.576 },
-  'claude-3-haiku-20240307':    { input: 1.8,  output: 9,    cacheWrite: 2.16,  cacheRead: 0.216 },
-};
-// Default to Sonnet pricing for unknown models (RMB per million tokens)
-const DEFAULT_PRICING = { input: 20.5, output: 102.3, cacheWrite: 25.5, cacheRead: 2.0 };
-
 function getEffectivePricing() {
   try { const c = getStore().settings.customPricing; if (c) return { ...TOKEN_PRICING, ...c }; } catch (_) {}
   return TOKEN_PRICING;
@@ -3170,124 +3144,8 @@ function resolveClaudeCli() {
   return null;
 }
 
-/**
- * Parse a JSONL file and calculate token usage and estimated cost.
- * Aggregates usage across all assistant messages, grouped by model.
- * @param {string} jsonlPath - Absolute path to the .jsonl file
- * @returns {object} Token and cost breakdown
- */
 function calculateSessionCost(jsonlPath) {
-  const content = fs.readFileSync(jsonlPath, 'utf-8');
-  const lines = content.split('\n').filter(l => l.trim());
-
-  const totals = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
-  const modelBreakdown = {};
-  let messageCount = 0;
-  let firstMessage = null;
-  let lastMessage = null;
-
-  // Context growth tracking: per-message input_tokens shows context window size
-  // A growing value means the session is accumulating context and may need compaction
-  let latestInputTokens = 0;       // Most recent message's input_tokens (= current context size)
-  let peakInputTokens = 0;         // Highest input_tokens seen (peak context size)
-  const contextSamples = [];       // Sampled input token progression for graphing
-
-  for (const line of lines) {
-    try {
-      const entry = JSON.parse(line);
-      if (entry.type !== 'assistant') continue;
-
-      const msg = entry.message;
-      if (!msg || !msg.usage) continue;
-
-      messageCount++;
-      const ts = entry.timestamp || null;
-      if (ts && (!firstMessage || ts < firstMessage)) firstMessage = ts;
-      if (ts && (!lastMessage || ts > lastMessage)) lastMessage = ts;
-
-      const usage = msg.usage;
-      const model = msg.model || 'unknown';
-      const inputTokens = usage.input_tokens || 0;
-      const outputTokens = usage.output_tokens || 0;
-      const cacheWriteTokens = usage.cache_creation_input_tokens || 0;
-      const cacheReadTokens = usage.cache_read_input_tokens || 0;
-
-      totals.input += inputTokens;
-      totals.output += outputTokens;
-      totals.cacheWrite += cacheWriteTokens;
-      totals.cacheRead += cacheReadTokens;
-
-      // Track context window growth (input_tokens per message = current context size)
-      latestInputTokens = inputTokens;
-      if (inputTokens > peakInputTokens) peakInputTokens = inputTokens;
-      // Sample every message for the growth timeline (capped at 100 samples)
-      contextSamples.push({ msg: messageCount, tokens: inputTokens, ts });
-
-      // Per-model breakdown
-      if (!modelBreakdown[model]) {
-        modelBreakdown[model] = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, cost: 0 };
-      }
-      modelBreakdown[model].input += inputTokens;
-      modelBreakdown[model].output += outputTokens;
-      modelBreakdown[model].cacheWrite += cacheWriteTokens;
-      modelBreakdown[model].cacheRead += cacheReadTokens;
-
-      // Calculate per-message cost and add to model total
-      const pricing = getEffectivePricing()[model] || DEFAULT_PRICING;
-      const msgCost =
-        (inputTokens / 1_000_000) * pricing.input +
-        (outputTokens / 1_000_000) * pricing.output +
-        (cacheWriteTokens / 1_000_000) * pricing.cacheWrite +
-        (cacheReadTokens / 1_000_000) * pricing.cacheRead;
-      modelBreakdown[model].cost = Math.round((modelBreakdown[model].cost + msgCost) * 1_000_000) / 1_000_000;
-    } catch (_) {
-      // Skip malformed lines
-    }
-  }
-
-  // Downsample context growth to max 50 points for the timeline
-  let contextGrowth = contextSamples;
-  if (contextSamples.length > 50) {
-    const step = Math.ceil(contextSamples.length / 50);
-    contextGrowth = contextSamples.filter((_, i) => i % step === 0 || i === contextSamples.length - 1);
-  }
-
-  // Calculate total costs using weighted model pricing
-  const cost = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 0 };
-  for (const [model, breakdown] of Object.entries(modelBreakdown)) {
-    const pricing = getEffectivePricing()[model] || DEFAULT_PRICING;
-    cost.input += (breakdown.input / 1_000_000) * pricing.input;
-    cost.output += (breakdown.output / 1_000_000) * pricing.output;
-    cost.cacheWrite += (breakdown.cacheWrite / 1_000_000) * pricing.cacheWrite;
-    cost.cacheRead += (breakdown.cacheRead / 1_000_000) * pricing.cacheRead;
-  }
-  // Round cost values to 6 decimal places to avoid floating point noise
-  cost.input = Math.round(cost.input * 1_000_000) / 1_000_000;
-  cost.output = Math.round(cost.output * 1_000_000) / 1_000_000;
-  cost.cacheWrite = Math.round(cost.cacheWrite * 1_000_000) / 1_000_000;
-  cost.cacheRead = Math.round(cost.cacheRead * 1_000_000) / 1_000_000;
-  cost.total = Math.round((cost.input + cost.output + cost.cacheWrite + cost.cacheRead) * 1_000_000) / 1_000_000;
-
-  return {
-    tokens: {
-      input: totals.input,
-      output: totals.output,
-      cacheWrite: totals.cacheWrite,
-      cacheRead: totals.cacheRead,
-      total: totals.input + totals.output + totals.cacheWrite + totals.cacheRead,
-    },
-    cost,
-    modelBreakdown,
-    messageCount,
-    firstMessage,
-    lastMessage,
-    // Quota / context growth metrics
-    quota: {
-      latestInputTokens,       // Current context window size (last message's input_tokens)
-      peakInputTokens,         // Highest context window size observed
-      contextGrowth,           // Sampled timeline: [{ msg, tokens, ts }, ...]
-    },
-  };
+  return require('./cost-worker').calculateSessionCost(jsonlPath, getEffectivePricing(), DEFAULT_PRICING);
 }
 
 /**
@@ -3758,177 +3616,10 @@ app.get('/api/workspaces/:id/analytics', requireAuth, (req, res) => {
 //  COST DASHBOARD
 // ──────────────────────────────────────────────────────────
 
-/**
- * Build dashboard response from the pre-computed snapshot for week/month/all.
- */
-function buildDashboardFromSnapshot(period) {
-  let snap;
-  try {
-    snap = JSON.parse(fs.readFileSync(SNAPSHOT_PATH, 'utf8'));
-  } catch (_) {
-    snap = runPrecompute();
-  }
-
-  const { daily, monthly, sessions, modelBreakdown } = snap;
-  const now = new Date();
-
-  function fmtDate(d) {
-    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  }
-  function r3(v) { return Math.round(v * 1000) / 1000; }
-
-  const todayStr = fmtDate(now);
-
-  // ── Cutoff strings (local date) ──────────────────────────────────────────
-  let cutoffStr = null, lastWeekStartStr = null, lastWeekEndStr = null;
-  if (period === 'week') {
-    const daysFromMonday = now.getDay() === 0 ? 6 : now.getDay() - 1;
-    const monday = new Date(now);
-    monday.setDate(now.getDate() - daysFromMonday);
-    monday.setHours(0, 0, 0, 0);
-    cutoffStr = fmtDate(monday);
-    const lastMonday = new Date(monday);
-    lastMonday.setDate(monday.getDate() - 7);
-    lastWeekStartStr = fmtDate(lastMonday);
-    lastWeekEndStr   = cutoffStr;
-  } else if (period === 'month') {
-    cutoffStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
-  }
-
-  // ── Aggregate period totals from daily buckets ───────────────────────────
-  let periodCost = 0, periodMessages = 0, periodCacheSavings = 0;
-  const periodTokens = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
-  const allLatencies = [];
-
-  if (period === 'all') {
-    for (const d of Object.values(daily)) {
-      periodCost         += d.cost;
-      periodMessages     += d.messages;
-      periodCacheSavings += d.cacheSavings;
-      periodTokens.input      += d.tokens.input;
-      periodTokens.output     += d.tokens.output;
-      periodTokens.cacheWrite += d.tokens.cacheWrite;
-      periodTokens.cacheRead  += d.tokens.cacheRead;
-      allLatencies.push(...d.latencies);
-    }
-  } else {
-    for (const [date, d] of Object.entries(daily)) {
-      if (date < cutoffStr || date > todayStr) continue;
-      periodCost         += d.cost;
-      periodMessages     += d.messages;
-      periodCacheSavings += d.cacheSavings;
-      periodTokens.input      += d.tokens.input;
-      periodTokens.output     += d.tokens.output;
-      periodTokens.cacheWrite += d.tokens.cacheWrite;
-      periodTokens.cacheRead  += d.tokens.cacheRead;
-      allLatencies.push(...d.latencies);
-    }
-  }
-
-  allLatencies.sort((a, b) => a - b);
-  const p90LatencyMs   = allLatencies.length > 0 ? allLatencies[Math.floor(allLatencies.length * 0.9)] : null;
-  const totalCost      = sessions.reduce((s, sess) => s + sess.cost, 0);
-
-  // ── WoW (week only) ───────────────────────────────────────────────────────
-  let wowChange = null, lastWeekCost = 0;
-  if (period === 'week' && lastWeekStartStr) {
-    for (const [date, d] of Object.entries(daily)) {
-      if (date >= lastWeekStartStr && date < lastWeekEndStr) lastWeekCost += d.cost;
-    }
-    if (lastWeekCost > 0) {
-      wowChange = Math.round(((periodCost - lastWeekCost) / lastWeekCost) * 10000) / 100;
-    }
-  }
-
-  // ── Timeline ──────────────────────────────────────────────────────────────
-  let timeline = [];
-  if (period === 'all') {
-    timeline = Object.entries(monthly)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([ym, m]) => ({ date: ym, cost: r3(m.cost), messages: m.messages, tokens: Math.round(m.tokens.cacheRead) }));
-  } else if (period === 'week') {
-    const daysFromMonday = now.getDay() === 0 ? 6 : now.getDay() - 1;
-    for (let i = 0; i <= daysFromMonday; i++) {
-      const d = new Date(now);
-      d.setDate(now.getDate() - daysFromMonday + i);
-      d.setHours(0, 0, 0, 0);
-      const ds = fmtDate(d);
-      const b = daily[ds];
-      timeline.push({ date: ds, cost: b ? r3(b.cost) : 0, messages: b ? b.messages : 0, tokens: b ? Math.round(b.tokens.cacheRead) : 0 });
-    }
-  } else if (period === 'month') {
-    for (let day = 1; day <= now.getDate(); day++) {
-      const d = new Date(now.getFullYear(), now.getMonth(), day);
-      const ds = fmtDate(d);
-      const b = daily[ds];
-      timeline.push({ date: ds, cost: b ? r3(b.cost) : 0, messages: b ? b.messages : 0, tokens: b ? Math.round(b.tokens.cacheRead) : 0 });
-    }
-  }
-
-  // ── Model breakdown from period daily buckets ─────────────────────────────
-  const periodModelAgg = {};
-  for (const [date, d] of Object.entries(daily)) {
-    if (period !== 'all' && (date < cutoffStr || date > todayStr)) continue;
-    for (const [model, m] of Object.entries(d.modelBreakdown || {})) {
-      if (!periodModelAgg[model]) periodModelAgg[model] = { cost: 0, tokens: 0 };
-      periodModelAgg[model].cost   += m.cost   || 0;
-      periodModelAgg[model].tokens += m.tokens || 0;
-    }
-  }
-  const totalCostForPct = Object.values(periodModelAgg).reduce((s, m) => s + m.cost, 0) || 1;
-  const byModel = Object.entries(periodModelAgg)
-    .map(([model, m]) => ({ model, cost: r3(m.cost), tokens: Math.round(m.tokens), pct: Math.round((m.cost / totalCostForPct) * 100) }))
-    .sort((a, b) => b.cost - a.cost);
-
-  // ── Sessions filtered by period ───────────────────────────────────────────
-  const cutoffTs = cutoffStr ? cutoffStr + 'T00:00:00' : null;
-  const periodSessions = sessions
-    .filter(s => !cutoffTs || (s.lastMessage && s.lastMessage >= cutoffTs))
-    .map(s => {
-      const projectLabel = s.cwd && s.cwd !== 'unknown'
-        ? s.cwd.split('/').slice(-2).join('/')
-        : 'unknown';
-      return {
-        ...s,
-        id: s.sessionId,
-        name: s.slug || s.sessionId,
-        workspaceName: projectLabel,
-        messageCount: s.messages,
-        model: (s.models && s.models[0]) || 'unknown',
-        provider: 'claude', // gsd:provider-literal-allowed
-      };
-    });
-
-  const periodCostR = r3(periodCost);
-  return {
-    period,
-    summary: {
-      totalCost: r3(totalCost),
-      totalTokens: periodTokens,
-      periodCost: periodCostR,
-      messageCount: periodMessages,
-      cacheSavings: r3(periodCacheSavings),
-      p90LatencyMs,
-      p90SampleCount: allLatencies.length,
-      wowChange,
-      lastWeekCost: r3(lastWeekCost),
-      monthlyBudget: 2000,
-      burnRate: period === 'month' ? Math.round((periodCostR / 2000) * 10000) / 100 : null,
-    },
-    timeline,
-    byModel,
-    byWorkspace: [],
-    sessions: periodSessions,
-  };
-}
-
-app.post('/api/cost/recompute', requireAuth, (req, res) => {
-  try {
-    runPrecompute();
-    res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
+app.post('/api/cost/recompute', requireAuth, async (req, res) => {
+  _costCache.clear();
+  await requestCostWorker({ dashboard: true, force: true });
+  res.json({ ok: true });
 });
 
 app.get('/api/pricing', requireAuth, (req, res) => {
@@ -3936,417 +3627,24 @@ app.get('/api/pricing', requireAuth, (req, res) => {
 });
 
 app.put('/api/pricing', requireAuth, (req, res) => {
-  const { pricing } = req.body;
-  if (!pricing || typeof pricing !== 'object') return res.status(400).json({ error: 'invalid' });
+  const { pricing } = req.body || {};
+  const validRate = row => Object.keys(DEFAULT_PRICING).every(key =>
+    Number.isFinite(row?.[key]) && row[key] >= 0);
+  if (!pricing || typeof pricing !== 'object' || Array.isArray(pricing) || !Object.values(pricing).every(validRate)) {
+    return res.status(400).json({ error: 'All four prices must be non-negative numbers.' });
+  }
   getStore().updateSettings({ customPricing: pricing });
+  pricingRevision++;
+  _costCache.clear();
   res.json({ ok: true });
 });
 
-/**
- * GET /api/cost/dashboard?period=week
- * Returns aggregated cost dashboard data: summary, timeline, model/project
- * breakdowns, and per-session costs. Scans ~/.claude/projects/ directly.
- * @param {string} [period=week] - One of: day, week, month, all
- */
 app.get('/api/cost/dashboard', requireAuth, async (req, res) => {
-  try {
-    const period = req.query.period || 'week';
-
-    // week / month / all → read pre-computed snapshot (fast path)
-    // Refresh snapshot whenever any JSONL file is newer than the snapshot.
-    if (period !== 'day') {
-      try {
-        const snapMtime = fs.statSync(SNAPSHOT_PATH).mtimeMs;
-        const claudeDir = path.join(os.homedir(), '.claude', 'projects');
-        let needRefresh = false;
-        outer: for (const dir of fs.readdirSync(claudeDir)) {
-          const dirPath = path.join(claudeDir, dir);
-          try {
-            if (!fs.statSync(dirPath).isDirectory()) continue;
-            for (const f of fs.readdirSync(dirPath)) {
-              if (!f.endsWith('.jsonl')) continue;
-              if (fs.statSync(path.join(dirPath, f)).mtimeMs > snapMtime) { needRefresh = true; break outer; }
-            }
-          } catch (_) {}
-        }
-        if (needRefresh) runPrecompute();
-      } catch (_) {
-        try { runPrecompute(); } catch (_2) {}
-      }
-      return res.json(buildDashboardFromSnapshot(period));
-    }
-
-    const claudeProjectsDir = path.join(os.homedir(), '.claude', 'projects');
-
-    // Period cutoff: today 00:00:00 local time
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const cutoffDate = today.toISOString();
-
-    // Read first 16KB of a JSONL to extract cwd and slug without loading the full file
-    function readJsonlMeta(jsonlPath) {
-      try {
-        const fd = fs.openSync(jsonlPath, 'r');
-        const buf = Buffer.alloc(16384);
-        const bytesRead = fs.readSync(fd, buf, 0, 16384, 0);
-        fs.closeSync(fd);
-        const lines = buf.slice(0, bytesRead).toString('utf-8').split('\n');
-        let cwd = null, slug = null;
-        for (const line of lines.slice(0, 15)) {
-          try {
-            const e = JSON.parse(line);
-            if (e.cwd && !cwd) cwd = e.cwd;
-            if (e.aiTitle && !slug) slug = e.aiTitle;
-            if (cwd && slug) break;
-          } catch (_) {}
-        }
-        return { cwd, slug };
-      } catch (_) {
-        return { cwd: null, slug: null };
-      }
-    }
-
-    // Scan all .jsonl files under ~/.claude/projects/
-    const fileEntries = [];
-    try {
-      const projectDirs = fs.readdirSync(claudeProjectsDir);
-      for (const projectDir of projectDirs) {
-        const projectPath = path.join(claudeProjectsDir, projectDir);
-        try {
-          if (!fs.statSync(projectPath).isDirectory()) continue;
-          const files = fs.readdirSync(projectPath).filter(f => f.endsWith('.jsonl'));
-          for (const file of files) {
-            const jsonlPath = path.join(projectPath, file);
-            const sessionId = file.replace('.jsonl', '');
-            const meta = readJsonlMeta(jsonlPath);
-            fileEntries.push({ jsonlPath, sessionId, cwd: meta.cwd, slug: meta.slug });
-          }
-        } catch (_) {}
-      }
-    } catch (_) {}
-
-    // Calculate costs for all files in parallel (with cache)
-    const sessionEntries = [];
-    const pending = [];
-
-    for (const entry of fileEntries) {
-      const { jsonlPath, sessionId } = entry;
-      try {
-        const stat = fs.statSync(jsonlPath);
-        if (stat.size >= 500 * 1024 * 1024) continue;
-        const mtimeMs = stat.mtimeMs;
-        const cached = _costCache.get(sessionId);
-        const cacheNow = Date.now();
-        const idx = sessionEntries.length;
-        sessionEntries.push({ ...entry, costData: null });
-
-        if (cached && cached.mtimeMs === mtimeMs && (cacheNow - cached.timestamp) < COST_CACHE_TTL) {
-          sessionEntries[idx].costData = cached.result;
-        } else {
-          pending.push(
-            calculateSessionCostAsync(jsonlPath)
-              .catch(() => calculateSessionCost(jsonlPath))
-              .then(costData => {
-                const result = { sessionId, ...costData };
-                _costCache.set(sessionId, { mtimeMs, timestamp: cacheNow, result });
-                sessionEntries[idx].costData = result;
-              }).catch(() => {})
-          );
-        }
-      } catch (_) {}
-    }
-
-    if (pending.length > 0) await Promise.all(pending);
-
-    // Aggregate
-    const allSessionCosts = [];
-    const dailyCosts = {};
-    const modelAgg = {};
-    const projectAgg = {};
-    let totalCost = 0;
-    let totalTokens = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
-    let periodCost = 0;
-    let periodMessages = 0;
-    let periodTokens = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
-
-    for (const { sessionId, cwd, slug, costData } of sessionEntries) {
-      if (!costData) continue;
-
-      const projectKey = cwd || 'unknown';
-      const projectLabel = cwd ? cwd.split('/').slice(-2).join('/') : 'unknown';
-
-      if (!projectAgg[projectKey]) {
-        projectAgg[projectKey] = { id: projectKey, name: projectLabel, cost: 0, sessionCount: 0 };
-      }
-
-      const sessionCost = costData.cost ? costData.cost.total : 0;
-      totalCost += sessionCost;
-
-      if (costData.tokens) {
-        totalTokens.input += costData.tokens.input || 0;
-        totalTokens.output += costData.tokens.output || 0;
-        totalTokens.cacheWrite += costData.tokens.cacheWrite || 0;
-        totalTokens.cacheRead += costData.tokens.cacheRead || 0;
-      }
-
-      projectAgg[projectKey].cost += sessionCost;
-      projectAgg[projectKey].sessionCount++;
-
-      if (costData.turnCosts && costData.turnCosts.length > 0) {
-        for (const turn of costData.turnCosts) {
-          if (!turn.ts || !turn.model) continue;
-          if (cutoffDate && turn.ts < cutoffDate) continue;
-          if (!modelAgg[turn.model]) modelAgg[turn.model] = { model: turn.model, cost: 0, tokens: 0 };
-          modelAgg[turn.model].cost   += turn.cost  || 0;
-          modelAgg[turn.model].tokens += (turn.input || 0) + (turn.output || 0) + (turn.cacheWrite || 0) + (turn.cacheRead || 0);
-        }
-      } else if (costData.modelBreakdown) {
-        for (const [model, breakdown] of Object.entries(costData.modelBreakdown)) {
-          if (!modelAgg[model]) modelAgg[model] = { model, cost: 0, tokens: 0 };
-          modelAgg[model].cost   += breakdown.cost || 0;
-          modelAgg[model].tokens += (breakdown.input || 0) + (breakdown.output || 0) +
-            (breakdown.cacheWrite || 0) + (breakdown.cacheRead || 0);
-        }
-      }
-
-      // Build timeline and period totals: attribute each turn's cost to its actual timestamp.
-      const hasTurnCosts = costData.turnCosts && costData.turnCosts.length > 0;
-
-      // ── Timeline (hourly buckets) ──────────────────────────────────────────
-      if (hasTurnCosts) {
-        for (const turn of costData.turnCosts) {
-          if (!turn.ts) continue;
-          if (cutoffDate && turn.ts < cutoffDate) continue;
-          const d = new Date(turn.ts);
-          const ymd = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-          const timeKey = `${ymd}T${String(d.getHours()).padStart(2,'0')}`;
-          if (!dailyCosts[timeKey]) dailyCosts[timeKey] = { date: timeKey, cost: 0, tokens: 0, messages: 0 };
-          dailyCosts[timeKey].cost += turn.cost || 0;
-          dailyCosts[timeKey].tokens += (turn.input || 0) + (turn.output || 0) + (turn.cacheWrite || 0) + (turn.cacheRead || 0);
-          dailyCosts[timeKey].messages++;
-        }
-      } else if (sessionCost > 0) {
-        // Fallback: no turnCosts, place session total at lastMessage timestamp
-        const ts = costData.lastMessage || costData.firstMessage;
-        if (ts && (!cutoffDate || ts >= cutoffDate)) {
-          const d = new Date(ts);
-          const ymd = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-          const timeKey = `${ymd}T${String(d.getHours()).padStart(2,'0')}`;
-          if (!dailyCosts[timeKey]) dailyCosts[timeKey] = { date: timeKey, cost: 0, tokens: 0, messages: 0 };
-          dailyCosts[timeKey].cost += sessionCost;
-          dailyCosts[timeKey].messages += costData.messageCount || 0;
-        }
-      }
-      // Compaction events → attribute to their own timestamps
-      for (const ev of (costData.compactionEvents || [])) {
-        if (!ev.ts) continue;
-        if (cutoffDate && ev.ts < cutoffDate) continue;
-        const p = getEffectivePricing()[ev.model] || DEFAULT_PRICING;
-        const evCost = (ev.preTokens / 1_000_000) * p.input + (ev.postTokens / 1_000_000) * p.output;
-        if (!evCost) continue;
-        const d = new Date(ev.ts);
-        const ymd = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-        const timeKey = `${ymd}T${String(d.getHours()).padStart(2,'0')}`;
-        if (!dailyCosts[timeKey]) dailyCosts[timeKey] = { date: timeKey, cost: 0, tokens: 0, messages: 0 };
-        dailyCosts[timeKey].cost += evCost;
-        dailyCosts[timeKey].tokens += (ev.preTokens || 0) + (ev.postTokens || 0);
-      }
-
-      // ── Period totals ──────────────────────────────────────────────────────
-      if (!cutoffDate) {
-        periodCost += sessionCost;
-        periodMessages += costData.messageCount || 0;
-        if (costData.tokens) {
-          periodTokens.input += costData.tokens.input || 0;
-          periodTokens.output += costData.tokens.output || 0;
-          periodTokens.cacheWrite += costData.tokens.cacheWrite || 0;
-          periodTokens.cacheRead += costData.tokens.cacheRead || 0;
-        }
-      } else if (hasTurnCosts) {
-        // Exact per-turn summation
-        for (const turn of costData.turnCosts) {
-          if (!turn.ts || turn.ts < cutoffDate) continue;
-          periodCost += turn.cost || 0;
-          periodMessages++;
-          periodTokens.input += turn.input || 0;
-          periodTokens.output += turn.output || 0;
-          periodTokens.cacheWrite += turn.cacheWrite || 0;
-          periodTokens.cacheRead += turn.cacheRead || 0;
-        }
-        // Compaction events in period
-        for (const ev of (costData.compactionEvents || [])) {
-          if (!ev.ts || ev.ts < cutoffDate) continue;
-          const p = getEffectivePricing()[ev.model] || DEFAULT_PRICING;
-          const evCost = (ev.preTokens / 1_000_000) * p.input + (ev.postTokens / 1_000_000) * p.output;
-          periodCost += evCost;
-          periodTokens.input += ev.preTokens || 0;
-          periodTokens.output += ev.postTokens || 0;
-        }
-      } else if (costData.lastMessage && costData.lastMessage >= cutoffDate) {
-        // Fallback: no turnCosts, include entire session
-        periodCost += sessionCost;
-        periodMessages += costData.messageCount || 0;
-        if (costData.tokens) {
-          periodTokens.input += costData.tokens.input || 0;
-          periodTokens.output += costData.tokens.output || 0;
-          periodTokens.cacheWrite += costData.tokens.cacheWrite || 0;
-          periodTokens.cacheRead += costData.tokens.cacheRead || 0;
-        }
-      }
-
-      // Period-specific cost and message count from turnCosts
-      let sessionPeriodCost = 0, sessionPeriodMsgs = 0;
-      let sessionPeriodLastActive = null;
-      const modelCostInPeriod = {};
-      if (costData.turnCosts && costData.turnCosts.length > 0) {
-        for (const turn of costData.turnCosts) {
-          if (!turn.ts) continue;
-          if (cutoffDate && turn.ts < cutoffDate) continue;
-          sessionPeriodCost += turn.cost || 0;
-          sessionPeriodMsgs++;
-          if (!sessionPeriodLastActive || turn.ts > sessionPeriodLastActive) sessionPeriodLastActive = turn.ts;
-          if (turn.model && (turn.cost || 0) > 0) {
-            modelCostInPeriod[turn.model] = (modelCostInPeriod[turn.model] || 0) + (turn.cost || 0);
-          }
-        }
-      } else if (cutoffDate) {
-        // Fallback: proportional estimate
-        if (costData.responseTimes && costData.responseTimes.length > 0) {
-          for (const rt of costData.responseTimes) {
-            if (rt.ts && rt.ts >= cutoffDate) sessionPeriodMsgs++;
-          }
-          sessionPeriodCost = (sessionCost / costData.messageCount) * sessionPeriodMsgs;
-        } else if (costData.lastMessage && costData.lastMessage >= cutoffDate) {
-          sessionPeriodCost = sessionCost;
-          sessionPeriodMsgs = costData.messageCount || 0;
-        }
-      } else {
-        sessionPeriodCost = sessionCost;
-        sessionPeriodMsgs = costData.messageCount || 0;
-      }
-
-      if (sessionPeriodMsgs === 0 && cutoffDate) continue;
-
-      let primaryModel = 'unknown';
-      let maxModelCost = 0;
-      const mbSource = Object.keys(modelCostInPeriod).length > 0 ? modelCostInPeriod : (costData.modelBreakdown || {});
-      for (const [model, val] of Object.entries(mbSource)) {
-        const mc = typeof val === 'object' ? (val.cost || 0) : val;
-        if (mc > maxModelCost) { maxModelCost = mc; primaryModel = model; }
-      }
-
-      allSessionCosts.push({
-        id: sessionId,
-        name: slug || sessionId,
-        workspaceId: projectKey,
-        workspaceName: projectLabel,
-        provider: 'claude', // gsd:provider-literal-allowed
-        cost: Math.round(sessionPeriodCost * 1000) / 1000,
-        messageCount: sessionPeriodMsgs,
-        model: primaryModel,
-        lastActive: sessionPeriodLastActive || costData.lastMessage || null,
-        firstMessage: costData.firstMessage || null,
-      });
-    }
-
-    // P90 response latency (ms) for the selected period
-    const allLatencies = [];
-    for (const { costData } of sessionEntries) {
-      if (!costData?.responseTimes) continue;
-      for (const rt of costData.responseTimes) {
-        if (!cutoffDate || rt.ts >= cutoffDate) {
-          allLatencies.push(rt.latencyMs);
-        }
-      }
-    }
-    allLatencies.sort((a, b) => a - b);
-    const p90LatencyMs = allLatencies.length > 0
-      ? allLatencies[Math.floor(allLatencies.length * 0.9)]
-      : null;
-
-    // Timeline sorted by date, filtered to period
-    let timeline = Object.values(dailyCosts).sort((a, b) => a.date.localeCompare(b.date));
-    if (cutoffDate) {
-      const cutoffPrefix = period === 'day'
-        ? cutoffDate.substring(0, 13)
-        : cutoffDate.substring(0, 10);
-      timeline = timeline.filter(d => d.date >= cutoffPrefix);
-    }
-    timeline.forEach(d => { d.cost = Math.round(d.cost * 1000) / 1000; });
-
-    // Day period: fill in all hours from 00:00 to current hour with 0 if missing
-    if (period === 'day') {
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
-      const currentHour = now.getHours();
-      const timelineMap = Object.fromEntries(timeline.map(d => [d.date, d]));
-      timeline = [];
-      for (let h = 0; h <= currentHour; h++) {
-        const hourKey = `${todayStr}T${String(h).padStart(2, '0')}`;
-        timeline.push(timelineMap[hourKey] || { date: hourKey, cost: 0, tokens: 0, messages: 0 });
-      }
-    }
-
-    // Model breakdown sorted by cost descending
-    const totalCostForPct = totalCost || 1;
-    const byModel = Object.values(modelAgg)
-      .map(m => ({
-        model: m.model,
-        cost: Math.round(m.cost * 1000) / 1000,
-        tokens: m.tokens,
-        pct: Math.round((m.cost / totalCostForPct) * 100),
-      }))
-      .sort((a, b) => b.cost - a.cost);
-
-    // Project breakdown sorted by cost descending
-    const byWorkspace = Object.values(projectAgg)
-      .filter(p => p.cost > 0)
-      .map(p => ({
-        id: p.id,
-        name: p.name,
-        cost: Math.round(p.cost * 1000) / 1000,
-        sessionCount: p.sessionCount,
-        pct: Math.round((p.cost / totalCostForPct) * 100),
-      }))
-      .sort((a, b) => b.cost - a.cost);
-
-    allSessionCosts.sort((a, b) => b.cost - a.cost);
-
-    // Cache savings estimate (period-scoped)
-    const avgInputRate = byModel.length > 0
-      ? byModel.reduce((sum, m) => sum + (getEffectivePricing()[m.model] || DEFAULT_PRICING).input, 0) / byModel.length
-      : DEFAULT_PRICING.input;
-    const avgCacheReadRate = byModel.length > 0
-      ? byModel.reduce((sum, m) => sum + (getEffectivePricing()[m.model] || DEFAULT_PRICING).cacheRead, 0) / byModel.length
-      : DEFAULT_PRICING.cacheRead;
-    const cacheSavings = Math.round(
-      (periodTokens.cacheRead / 1_000_000) * (avgInputRate - avgCacheReadRate) * 1000
-    ) / 1000;
-
-
-    res.json({
-      period,
-      summary: {
-        totalCost: Math.round(totalCost * 1000) / 1000,
-        totalTokens,
-        periodCost: Math.round(periodCost * 1000) / 1000,
-        messageCount: periodMessages,
-        cacheSavings,
-        p90LatencyMs,
-        p90SampleCount: allLatencies.length,
-        wowChange: null,
-        lastWeekCost: 0,
-        monthlyBudget: 2000,
-        burnRate: null,
-      },
-      timeline,
-      byModel,
-      byWorkspace,
-      sessions: allSessionCosts,
-    });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to get cost dashboard: ' + err.message });
+  const period = req.query.period || 'week';
+  if (!['day', 'week', 'month', 'all'].includes(period)) {
+    return res.status(400).json({ error: 'Unknown cost period.' });
   }
+  res.json(await requestCostWorker({ dashboard: true, period }));
 });
 
 // ──────────────────────────────────────────────────────────
@@ -8590,24 +7888,20 @@ function startServer(port = 3456, host = '127.0.0.1') {
   // Backfill missing resumeSessionIds so cost tracking works for all sessions
   setImmediate(() => backfillResumeSessionIds());
 
-  // ─── Cost snapshot: startup trigger + nightly scheduler ───────────────
-  setImmediate(() => {
-    try {
-      const stat = require('fs').statSync(SNAPSHOT_PATH);
-      if (Date.now() - stat.mtimeMs > 24 * 60 * 60 * 1000) runPrecompute();
-    } catch (_) {
-      try { runPrecompute(); } catch (e) { console.error('[Precompute] startup error:', e.message); }
-    }
-  });
+  // Refresh changed transcripts off the event loop. Prices apply at query time.
+  const refreshCosts = () => requestCostWorker({ dashboard: true })
+    .catch(err => console.error('[Precompute]', err.message));
+  setImmediate(refreshCosts);
   function scheduleNightlyPrecompute() {
     const now = new Date();
     const next = new Date(now);
     next.setHours(6, 0, 0, 0);
     if (next <= now) next.setDate(next.getDate() + 1);
-    setTimeout(() => {
-      try { runPrecompute(); } catch (e) { console.error('[Precompute] nightly error:', e.message); }
+    const timer = setTimeout(() => {
+      refreshCosts();
       scheduleNightlyPrecompute();
     }, next - now);
+    timer.unref();
   }
   scheduleNightlyPrecompute();
 
