@@ -52,7 +52,7 @@ On startup, the console prints a clickable URL with a one-time token (e.g., `htt
 
 ### Prerequisites
 
-- **Node.js 18+** ([download](https://nodejs.org))
+- **Node.js 20+** ([download](https://nodejs.org))
 - **C++ Build Tools** (required by `node-pty` for real terminal emulation):
   - **Windows**: [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with "Desktop development with C++" workload
   - **macOS**: `xcode-select --install`
@@ -512,7 +512,14 @@ PocketClaude's kanban board and `td` solve different problems and work well toge
 Issues and PRs welcome. No build step. Clone, `npm install`, hack.
 
 ```bash
-npm test        # 42 tests
+npm test
+node test/editor.browser.js  # Requires Chrome
+cd mobile
+npm ci
+npx tsc --noEmit
+npm test -- --runInBand
+npx expo export --platform ios --platform android
+cd ..
 npm run gui     # Start dev server
 ```
 

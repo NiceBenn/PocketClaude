@@ -813,53 +813,11 @@ restoreState();
 // Run standalone test files (each has its own runner). Pass results count
 // through to the final exit code so CI catches failures in any of them.
 const { spawnSync } = require('child_process');
-const standaloneTests = [
-  'pty-watcher.test.js',
-  'scheduler.test.js',
-  'scheduler-api.test.js',
-  'instance-colors.test.js',
-  'providers-registry.test.js', // Plan 14-01: Provider registry contract (ABST-01/02/05/06/07, COST-01)
-  'migration.test.js', // Plan 14-02: State schema v1 -> v2 migration (MIG-01..MIG-06)
-  'pty-passthrough.test.js', // Plan 14-04: PTY pass-through descriptor flow (PTY-01, PTY-03)
-  'cost-worker-via-claude.test.js', // Plan 14-04: claudeProvider.costAdapter wiring (COST-04)
-  'grep-gate.test.js', // Plan 14-05: Forbidden provider-name literals outside src/providers/ (ABST-04)
-  'find-jsonl-refactor.test.js', // Plan 15-01: getProviderForSession + claudeProvider.findArtifactPath (DISC-03)
-  'providers-endpoints.test.js', // Plan 15-03: GET/PUT /api/providers (DISC-06, DISC-07)
-  'discover-route.test.js', // Plan 15-02: per-provider GET /api/discover dispatcher + ?legacy=1 (DISC-01/02/04/05)
-  'search-dispatch.test.js', // Plan 16-01: GET /api/search Promise.allSettled dispatcher (SRCH-01/02/03/04/06)
-  'codex-parse.test.js',     // Plan 17-01: RolloutLine envelope + bare-JSON wrap (CDX-03/04/05/08)
-  'codex-discover.test.js',  // Plan 17-01: session_index.jsonl fast-path + walk-fallback + CODEX_HOME (CDX-01/02/07)
-  'codex-schema.test.js',    // Plan 17-01: canonical schema fixture + drift gate (CDX-09)
-  'codex-spawn.test.js',     // Plan 17-02: SpawnDescriptor + CODEX_HOME scoping (CDX-07 spawn half)
-  'codex-search.test.js',    // Plan 17-02: snippet search + compacted exclusion (CDX-05/06)
-  'css-tokens.test.js',         // Plan 18-01: :root provider tokens and selectors (UI-04, UI-05)
-  'data-provider-attr.test.js', // Plan 18-01: data-provider on render sites (UI-03)
-  'provider-tabs.test.js',      // Plan 18-02: sidebar provider tab strip + scroll preservation (UI-01/02/07/08/09)
-  'settings-providers.test.js', // Plan 18-03: Settings Providers section + toggle confirmation modal (SET-01..06)
-  'cost-display.test.js',       // Plan 18-04: provider-aware cost badges + dashboard disclosure (COST-02/03)
-  'search-render.test.js',      // Plan 18-04: search-result provider chip + accent (SRCH-05)
-  'dragdrop-provider.test.js',  // Plan 18-04: drag-drop provider propagation + legacy shim removal (UI-10)
-  'layout-provider-persist.test.js', // Plan 19-01: layout pane records persist provider for deterministic restore (PTY-07)
-  'pty-codex-spawn.test.js',         // Plan 19-01: Codex spawn dispatch through registry-driven sentinel + per-spawn env scoping (PTY-02, PTY-08)
-  'idle-signal-dispatch.test.js',    // Plan 19-02: frontend idle dispatch through per-provider spec (PTY-04)
-  'keybindings-dispatch.test.js',    // Plan 19-02: Shift+Enter dispatch + backend-frontend parity (PTY-05)
-  'idle-signal-parity.test.js',      // Plan 19-02: backend.isIdleSignal vs frontend regex parity (PTY-04 drift gate)
-  'bracketed-paste-isolation.test.js', // Plan 19-02: per-pane paste listener scope (PTY-06)
-  'codex-settings-route.test.js',    // Plan 21-01: PUT /api/sessions/:id/provider-settings (Codex menu persistence)
-  'pane-context-menu.test.js',       // Plan 21-01: Codex pane right-click menu structure gate
-  'project-session-resume-provider.test.js', // alpha.5 bug fix: discovered-session right-click routes by provider
-  'adhoc-pane-menu.test.js',         // Plan 22-04: ad-hoc pane right-click menu reduced fallback
-  'provider-label-pill.test.js',     // Plan 22-02: pane provider pill + sidebar stripes
-  'workspace-group-ux.test.js',      // Plan 22-05: workspace group color stripe + chip
-  'codex-status-strip.test.js',      // Plan 22-01: Codex bottom status strip + chip click handlers
-  'codex-discover-watcher.test.js',  // Plan 22-03: fs.watch debounce + 5-min fallback poll
-  'settings-nav-rail.test.js',       // alpha.9: left-side category rail for settings panel
-];
+const standaloneTests = fs.readdirSync(__dirname).filter(file => file.endsWith('.test.js')).sort();
 
 let standaloneFailed = 0;
 for (const file of standaloneTests) {
   const filePath = path.join(__dirname, file);
-  if (!require('fs').existsSync(filePath)) continue;
   console.log(`\n  \x1b[1m\x1b[36m  Running ${file}\x1b[0m`);
   console.log('  ' + '─'.repeat(42));
   const result = spawnSync(process.execPath, [filePath], { stdio: 'inherit' });

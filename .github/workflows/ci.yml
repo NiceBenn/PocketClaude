@@ -23,3 +23,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y build-essential python3
       - run: npm install
       - run: npm test
+      - run: node test/editor.browser.js
+      - name: Check mobile types, tests and platform bundles
+        working-directory: mobile
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm test -- --runInBand
+          npx expo export --platform ios --platform android --max-workers 2
