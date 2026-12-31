@@ -1,6 +1,7 @@
-const CACHE = 'pocketclaude-static-v1';
+const CACHE = 'pocketclaude-static-v2';
 
 const STATIC = [
+  '/favicon.svg',
   '/styles.css',
   '/styles-mobile.css',
   '/vendor/xterm/xterm.css',

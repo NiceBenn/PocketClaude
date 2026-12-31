@@ -12851,7 +12851,7 @@ class CWMApp {
 
     const originalTitle = this._originalTitle || document.title;
     this._originalTitle = originalTitle;
-    const alertTitle = `🎩 ${sessionName} finished!`;
+    const alertTitle = `${sessionName} finished!`;
 
     // Don't stack multiple flashers
     if (this._titleFlashInterval) clearInterval(this._titleFlashInterval);

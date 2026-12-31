@@ -664,37 +664,20 @@ textarea.input {
   margin-bottom: 20px;
 }
 
+.login-logo-img,
+.header-logo-img {
+  fill: #c6a5ff;
+}
+
+:root:is(
+  [data-theme="latte"], [data-theme="rose-pine-dawn"], [data-theme="gruvbox-light"], [data-theme="claude"]
+) :is(.login-logo-img, .header-logo-img) {
+  fill: #8053c7;
+}
+
 .login-logo-img {
-  width: min(420px, 70vw);
-  height: auto;
-  object-fit: contain;
-  filter: drop-shadow(0 0 20px rgba(203, 166, 247, 0.3)) drop-shadow(0 0 60px rgba(203, 166, 247, 0.1));
-  animation: logo-float 4s ease-in-out infinite, logo-glow 3s ease-in-out infinite alternate;
-  transition: transform 0.3s ease, filter 0.3s ease;
-}
-
-.login-logo-img:hover {
-  transform: scale(1.05) translateY(-2px);
-  filter: drop-shadow(0 0 30px rgba(203, 166, 247, 0.5)) drop-shadow(0 0 80px rgba(203, 166, 247, 0.2));
-}
-
-@keyframes logo-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-
-@keyframes logo-glow {
-  0% { filter: drop-shadow(0 0 15px rgba(203, 166, 247, 0.2)) drop-shadow(0 0 50px rgba(203, 166, 247, 0.05)); }
-  100% { filter: drop-shadow(0 0 25px rgba(203, 166, 247, 0.4)) drop-shadow(0 0 70px rgba(203, 166, 247, 0.15)); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .login-logo-img {
-    animation: none;
-  }
-  .login-logo-img:hover {
-    transform: none;
-  }
+  width: 112px;
+  height: 112px;
 }
 
 .login-title {
@@ -811,16 +794,8 @@ textarea.input {
 }
 
 .header-logo-img {
-  width: 64px;
-  height: 64px;
-  object-fit: contain;
-  filter: drop-shadow(0 0 10px rgba(203, 166, 247, 0.3));
-  transition: filter 0.3s ease;
-  pointer-events: auto;
-}
-
-.header-logo-img:hover {
-  filter: drop-shadow(0 0 14px rgba(203, 166, 247, 0.45));
+  width: 40px;
+  height: 40px;
 }
 
 .header-title {

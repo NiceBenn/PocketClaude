@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    :root { fill: #8053c7; }
+    @media (prefers-color-scheme: dark) { :root { fill: #c6a5ff; } }
+  </style>
+  <path id="pixel-cat" fill-rule="evenodd" d="M4 2H8V4H10V6H22V4H24V2H28V10H30V16H26V20H22V16H10V20H6V16H2V10H4ZM8 8V12H12V8ZM20 8V12H24V8ZM14 12V14H18V12ZM2 18H4V22H12V18H20V22H28V18H30V24H28V26H24V28H20V30H12V28H8V26H4V24H2Z"/>
+</svg>

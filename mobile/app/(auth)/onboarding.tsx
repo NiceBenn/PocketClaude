@@ -9,7 +9,7 @@
  */
 
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { Image, View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -31,17 +31,11 @@ export default function OnboardingScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.base }]}>
       {/* Logo area */}
-      <View
-        style={[
-          styles.logoContainer,
-          {
-            backgroundColor: colors.bgSecondary,
-            borderRadius: radius.xl,
-          },
-        ]}
-      >
-        <Ionicons name="code-working-outline" size={56} color={colors.accent} />
-      </View>
+      <Image
+        source={require('../../assets/images/icon.png')}
+        style={[styles.logo, { borderRadius: radius.xl }]}
+        accessible={false}
+      />
 
       {/* Branding text */}
       <Text
@@ -112,11 +106,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
-  logoContainer: {
+  logo: {
     width: 100,
     height: 100,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginBottom: 24,
   },
   title: {

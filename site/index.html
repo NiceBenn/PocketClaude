@@ -8,14 +8,14 @@
   <meta name="theme-color" content="#1e1e2e">
   <meta property="og:title" content="PocketClaude Workbook - Claude Code Session Manager">
   <meta property="og:description" content="Browser-based workspace manager for Claude Code. Session discovery, multi-terminal, cost tracking, docs, and kanban board.">
-  <meta property="og:image" content="https://raw.githubusercontent.com/therealarthur/myrlin-workbook/main/marketing/screenshots/hero-dashboard.png">
+  <meta property="og:image" content="https://raw.githubusercontent.com/NiceBenn/PocketClaude/main/site/images/pocketclaude.png">
   <meta property="og:url" content="https://github.com/NiceBenn/PocketClaude">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="PocketClaude Workbook - Claude Code Session Manager">
   <meta name="twitter:description" content="Browser-based workspace manager for Claude Code. Session discovery, multi-terminal, cost tracking, and more.">
-  <meta name="twitter:image" content="https://raw.githubusercontent.com/therealarthur/myrlin-workbook/main/marketing/screenshots/hero-dashboard.png">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎩</text></svg>">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/NiceBenn/PocketClaude/main/site/images/pocketclaude.png">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -88,12 +88,6 @@
       to   { opacity: 1; transform: translateY(0); }
     }
 
-    @keyframes float {
-      0%, 100% { transform: translateY(0) rotate(0deg); }
-      25%      { transform: translateY(-6px) rotate(-2deg); }
-      75%      { transform: translateY(-3px) rotate(1deg); }
-    }
-
     @keyframes gradientShift {
       0%, 100% { background-position: 0% 50%; }
       50%      { background-position: 100% 50%; }
@@ -105,13 +99,6 @@
       100% { opacity: 0.5; }
     }
 
-    @keyframes hatTip {
-      0%, 80%, 100% { transform: rotate(0deg); }
-      85%           { transform: rotate(-12deg) translateY(-4px); }
-      92%           { transform: rotate(3deg); }
-    }
-
-    .anim-1  { animation: fadeInUp 0.7s ease-out 0.05s both; }
     .anim-2  { animation: fadeInUp 0.7s ease-out 0.15s both; }
     .anim-3  { animation: fadeInUp 0.7s ease-out 0.25s both; }
     .anim-4  { animation: fadeInUp 0.7s ease-out 0.35s both; }
@@ -177,18 +164,6 @@
       font-weight: 700;
       color: var(--text);
       letter-spacing: -0.3px;
-      cursor: default;
-    }
-
-    .nav-hat {
-      font-size: 28px;
-      display: inline-block;
-      transition: transform 0.3s ease;
-      filter: drop-shadow(0 0 8px rgba(203, 166, 247, 0.3));
-    }
-
-    .nav-logo:hover .nav-hat {
-      animation: hatTip 0.6s ease;
     }
 
     .nav-links {
@@ -256,18 +231,10 @@
       z-index: -1;
     }
 
-    .hero-hat {
-      font-size: 96px;
-      display: inline-block;
-      margin-bottom: 20px;
-      animation: float 5s ease-in-out infinite;
-      filter: drop-shadow(0 8px 32px rgba(203, 166, 247, 0.25));
-      cursor: default;
-      transition: filter 0.3s;
-    }
-
-    .hero-hat:hover {
-      filter: drop-shadow(0 8px 40px rgba(203, 166, 247, 0.5));
+    .hero-logo {
+      display: block;
+      width: 96px;
+      margin: 0 auto 20px;
     }
 
     .hero-tag {
@@ -698,16 +665,10 @@
       border-top: 1px solid rgba(49, 50, 68, 0.3);
     }
 
-    .footer-hat {
-      font-size: 36px;
+    .footer-logo {
       display: block;
-      margin-bottom: 12px;
-      opacity: 0.6;
-      transition: opacity 0.2s;
-    }
-
-    .footer-hat:hover {
-      opacity: 1;
+      width: 40px;
+      margin: 0 auto 12px;
     }
 
     footer p {
@@ -745,7 +706,7 @@
     @media (max-width: 768px) {
       section { padding: 48px 0; }
       .hero { padding-top: 100px; }
-      .hero-hat { font-size: 72px; }
+      .hero-logo { width: 72px; }
       .feature-grid { grid-template-columns: 1fr 1fr; }
       .feature-screenshots { grid-template-columns: 1fr; }
       .teams-grid { grid-template-columns: 1fr; gap: 32px; }
@@ -758,18 +719,18 @@
     @media (max-width: 480px) {
       .feature-grid { grid-template-columns: 1fr; }
       .pain-grid { grid-template-columns: 1fr; }
-      .hero-hat { font-size: 56px; }
+      .hero-logo { width: 56px; }
     }
   </style>
 </head>
-<body>
+<body id="top">
 
   <!-- NAV -->
   <nav>
     <div class="nav-inner">
-      <div class="nav-logo">
-        <span class="nav-hat">🎩</span> PocketClaude
-      </div>
+      <a class="nav-logo" href="#top">
+        <img src="mark.svg" width="32" height="32" alt=""> PocketClaude
+      </a>
       <div class="nav-links">
         <a href="#features">Features</a>
         <a href="https://github.com/NiceBenn/PocketClaude#readme">Docs</a>
@@ -785,7 +746,7 @@
   <!-- HERO -->
   <section class="hero">
     <div class="container">
-      <div class="hero-hat anim-1" title="*tips hat*">🎩</div>
+      <img class="hero-logo" src="mark.svg" alt="PocketClaude">
       <div class="hero-tag anim-2">Open Source &middot; AGPL-3.0</div>
       <h1 class="anim-3">Your Claude sessions are a mess.<br><span class="gradient-text">We fixed that.</span></h1>
       <p class="tagline anim-4">Terminal grid, cost tracking, worktree management, and workspace docs. For developers who run more Claude Code sessions than they can keep track of.</p>
@@ -940,7 +901,7 @@
   <!-- FOOTER -->
   <footer>
     <div class="container">
-      <span class="footer-hat" title="Good day to you too">🎩</span>
+      <a class="footer-logo" href="#top" aria-label="PocketClaude home"><img src="mark.svg" width="40" height="40" alt=""></a>
       <p>
         <a href="https://github.com/NiceBenn/PocketClaude">GitHub</a>
         &nbsp;&middot;&nbsp;
@@ -968,9 +929,9 @@
 
     // Random footer quip
     const quips = [
-      'No hats were harmed in the making of this software.',
+      'No cats were harmed in the making of this software.',
       'Built by a human, assisted by the AI it manages. Poetic, isn\'t it?',
-      'The hat is a metaphor. For what? We\'re still figuring that out.',
+      'The cat is a metaphor. For what? We\'re still figuring that out.',
       'Fun fact: this entire tool was built using the tool it manages.',
       'Open source because your sessions are your business, not ours.',
       'Sponsored by caffeine and "just one more feature."',
