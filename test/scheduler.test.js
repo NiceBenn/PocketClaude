@@ -203,6 +203,8 @@ test('one-off schedule deletes after successful fire', () => {
   const handle = f.armed.find(h => h.ms === 1000);
   f.clock.advance(1000);
   handle.fn();
+  assertEqual(f.sched.listHistory('sess-A').length, 0);
+  f.armed.find(h => h.ms === 80).fn();
   assertEqual(f.sched.listActive('sess-A').length, 0);
 });
 
@@ -214,6 +216,7 @@ test('recurring schedule re-arms with delayMs after fire', () => {
   const handle1 = f.armed.find(h => h.ms === 5000);
   f.clock.advance(5000);
   handle1.fn();
+  f.armed.find(h => h.ms === 80).fn();
   // Schedule still active, nextFireAt advanced
   const active = f.sched.listActive('sess-A');
   assertEqual(active.length, 1);
@@ -248,6 +251,7 @@ test('successful fire appends a success history row', () => {
   const handle = f.armed.find(h => h.ms === 1000);
   f.clock.advance(1000);
   handle.fn();
+  f.armed.find(h => h.ms === 80).fn();
   const hist = f.sched.listHistory('sess-A');
   assertEqual(hist.length, 1);
   assertEqual(hist[0].status, 'success');
@@ -263,6 +267,7 @@ test('stopped pty fires skipped row, recurring re-arms', () => {
   f.ptyManager.setSession('sess-A', /*alive*/ false);
   const s = f.sched.create('sess-A', { command: 'x', kind: 'recurring', delayMs: 5000 });
   f.sched.start();
+  f.clock.advance(5000);
   f.armed.find(h => h.ms === 5000).fn();
   const hist = f.sched.listHistory('sess-A');
   assertEqual(hist.length, 1);
@@ -278,6 +283,7 @@ test('stopped pty + once kind deletes the schedule', () => {
   f.ptyManager.setSession('sess-A', false);
   const s = f.sched.create('sess-A', { command: 'x', kind: 'once', delayMs: 1000 });
   f.sched.start();
+  f.clock.advance(1000);
   f.armed.find(h => h.ms === 1000).fn();
   assertEqual(f.sched.listActive('sess-A').length, 0);
   assertEqual(f.sched.listHistory('sess-A').length, 1);
@@ -310,6 +316,7 @@ test('success between skips breaks collapse — 3 distinct rows', () => {
   // bring pty up, success
   f.ptyManager.setSession('sess-A', true);
   f.clock.advance(5000); f.armed.filter(h => h.ms === 5000).pop().fn();
+  f.armed.find(h => h.ms === 80).fn();
   // pty down again, skip
   f.ptyManager.setSession('sess-A', false);
   f.clock.advance(5000); f.armed.filter(h => h.ms === 5000).pop().fn();
@@ -327,6 +334,7 @@ test('different schedule ids do not collapse together', () => {
   const s1 = f.sched.create('sess-A', { command: 'a', kind: 'recurring', delayMs: 5000 });
   const s2 = f.sched.create('sess-A', { command: 'b', kind: 'recurring', delayMs: 5000 });
   f.sched.start();
+  f.clock.advance(5000);
   f.armed.filter(h => h.ms === 5000).forEach(h => h.fn()); // both fire once
   const hist = f.sched.listHistory('sess-A');
   assertEqual(hist.length, 2);
@@ -409,6 +417,57 @@ test('start(): future once → timer armed for the remaining delay', () => {
   assert(f.armed.some(h => h.ms === 30_000), 'expected 30s timer armed');
 });
 
+test('long waits are chunked and never fire early, including absolute and recurring schedules', () => {
+  for (const days of [24, 25, 30, 37]) {
+    const f = makeScheduler();
+    const delayMs = days * 86400000;
+    f.ptyManager.setSession('x', true);
+    const def = days === 37 ? { kind: 'once', fireAt: f.clock.now() + delayMs }
+      : { kind: days === 30 ? 'recurring' : 'once', delayMs };
+    const s = f.sched.create('x', { command: 'test', ...def });
+    f.sched.start();
+    const first = f.sched._timers[s.id];
+    assert(first.ms <= 2147483647);
+    f.clock.advance(first.ms - 1);
+    first.fn();
+    assertEqual(f.ptyManager.writes.length, 0);
+    const next = f.sched._timers[s.id];
+    f.clock.advance(next.ms);
+    next.fn();
+    assertEqual(f.ptyManager.writes.length, 1);
+    f.sched._timers[s.id].fn();
+    assertEqual(f.sched.listHistory('x')[0].status, 'success');
+    if (s.kind === 'recurring') assertEqual(f.sched._timers[s.id].ms, 2147483647);
+  }
+});
+
+test('failures and terminal replacement never record success or submit to a new PTY', () => {
+  for (const scenario of ['write-failed', 'submit-failed', 'terminal-changed', 'cancel']) {
+    const f = makeScheduler();
+    f.ptyManager.setSession('x', true);
+    const fail = () => { throw new Error('closed'); };
+    const s = f.sched.create('x', { command: 'test', kind: 'once', delayMs: 1000 });
+    f.sched.start();
+    if (scenario === 'write-failed') f.ptyManager.getSession('x').pty.write = fail;
+    f.clock.advance(1000);
+    f.sched._timers[s.id].fn();
+    const enter = f.sched._timers[s.id];
+    if (scenario === 'submit-failed') f.ptyManager.getSession('x').pty.write = fail;
+    if (scenario === 'terminal-changed') f.ptyManager.setSession('x', true);
+    if (scenario === 'cancel') f.sched.delete(s.id);
+    if (enter) enter.fn();
+    if (scenario === 'cancel') {
+      assert(enter.cancelled);
+      assertEqual(f.sched.listHistory('x').length, 0);
+    } else {
+      const row = f.sched.listHistory('x')[0];
+      assertEqual(row.status, 'failed');
+      assertEqual(row.skipReason, scenario);
+    }
+    assert(!f.ptyManager.writes.some(w => w.data === '\r'));
+  }
+});
+
 console.log('\n  Scheduler — store cleanup');
 
 test('session:deleted clears that session\'s schedules and history', () => {
@@ -417,6 +476,7 @@ test('session:deleted clears that session\'s schedules and history', () => {
   f.sched.create('sess-A', { command: 'x', kind: 'recurring', delayMs: 5000 });
   f.sched.create('sess-B', { command: 'y', kind: 'recurring', delayMs: 5000 });
   f.sched.start();
+  f.clock.advance(5000);
   // Drop a history row for sess-A
   f.armed.filter(h => h.ms === 5000)[0].fn();
   assert(f.sched.listActive('sess-A').length > 0);

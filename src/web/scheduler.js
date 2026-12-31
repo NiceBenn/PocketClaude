@@ -20,6 +20,7 @@ const crypto = require('crypto');
 const { getDataDir } = require('../utils/data-dir');
 
 const MAX_DELAY_MS = 30 * 86_400_000; // 30 days
+const MAX_TIMER_MS = 2 ** 31 - 1; // Node reduces larger setTimeout delays to 1 ms.
 const MIN_DELAY_MS = 1_000;           // 1 second
 const MAX_COMMAND_BYTES = 2048;
 const HISTORY_CAP_PER_SESSION = 50;
@@ -195,6 +196,13 @@ class Scheduler {
     if (this._started) return;
     this._started = true;
 
+    // Drop orphaned schedules left by deleted projects, including older installations.
+    if (typeof this.store?.getSession === 'function') {
+      for (const s of Object.values(this._schedules)) {
+        if (!this.store.getSession(s.sessionId)) this._handleSessionDeleted(s.sessionId);
+      }
+    }
+
     // Boot recovery: pre-process schedules whose nextFireAt has elapsed.
     const now = this.clock.now();
     for (const id of Object.keys(this._schedules)) {
@@ -247,26 +255,26 @@ class Scheduler {
   _armOne(scheduleId) {
     const s = this._schedules[scheduleId];
     if (!s) return;
-    const delay = Math.max(0, s.nextFireAt - this.clock.now());
-    this._timers[scheduleId] = this.schedule(() => this._fire(scheduleId), delay);
+    const delay = Math.min(MAX_TIMER_MS, Math.max(0, Math.ceil(s.nextFireAt - this.clock.now())));
+    this._timers[scheduleId] = this.schedule(() => {
+      if (!this._started || this._schedules[scheduleId] !== s) return;
+      if (this.clock.now() < s.nextFireAt) return this._armOne(scheduleId);
+      this._fire(s);
+    }, delay);
   }
 
-  // ── Fire flow ─────────────────────────────────────────────────
-
-  _fire(scheduleId) {
-    const s = this._schedules[scheduleId];
-    if (!s) return;
-    delete this._timers[scheduleId];
-
-    const session = this.ptyManager && this.ptyManager.getSession(s.sessionId);
-    const alive = !!(session && session.alive);
+  _fire(s) {
+    if (typeof this.store?.getSession === 'function' && !this.store.getSession(s.sessionId)) {
+      this._handleSessionDeleted(s.sessionId);
+      return;
+    }
+    const session = this.ptyManager?.getSession(s.sessionId);
     const scheduledAt = s.nextFireAt;
     const firedAt = this.clock.now();
-
-    if (!alive) {
+    const finish = (status, skipReason = null) => {
+      delete this._timers[s.id];
       this._appendHistory(s.sessionId, {
-        id: s.id, command: s.command, firedAt, scheduledAt,
-        status: 'skipped', skipReason: 'session-not-running', skipCount: 1,
+        id: s.id, command: s.command, firedAt, scheduledAt, status, skipReason, skipCount: 1,
       });
       if (s.kind === 'once') {
         delete this._schedules[s.id];
@@ -275,35 +283,28 @@ class Scheduler {
         this._armOne(s.id);
       }
       this._scheduleSave();
-      return;
-    }
+    };
 
-    // Success path. Write the message text first, then fire the Enter
-    // key as a separate write after a short gap (see SUBMIT_DELAY_MS comment).
+    if (!session?.alive) return finish('skipped', 'session-not-running');
+    const pty = session.pty;
     try {
-      session.pty.write(s.command);
-    } catch (err) {
-      console.error('[Scheduler] pty.write failed:', err.message);
+      pty.write(s.command);
+    } catch {
+      return finish('failed', 'write-failed');
     }
-    this.schedule(() => {
-      const live = this.ptyManager && this.ptyManager.getSession(s.sessionId);
-      if (!live || !live.alive) return;
-      try { live.pty.write('\r'); }
-      catch (err) { console.error('[Scheduler] pty.write \\r failed:', err.message); }
+
+    // Keep the Enter timer cancellable. Never submit text to a replacement PTY.
+    this._timers[s.id] = this.schedule(() => {
+      if (!this._started || this._schedules[s.id] !== s) return;
+      const live = this.ptyManager.getSession(s.sessionId);
+      if (!live?.alive || live.pty !== pty) return finish('failed', 'terminal-changed');
+      try {
+        pty.write('\r');
+      } catch {
+        return finish('failed', 'submit-failed');
+      }
+      finish('success');
     }, SUBMIT_DELAY_MS);
-
-    this._appendHistory(s.sessionId, {
-      id: s.id, command: s.command, firedAt, scheduledAt,
-      status: 'success', skipReason: null, skipCount: 1,
-    });
-
-    if (s.kind === 'once') {
-      delete this._schedules[s.id];
-    } else {
-      s.nextFireAt = firedAt + s.delayMs;
-      this._armOne(s.id);
-    }
-    this._scheduleSave();
   }
 
   _appendHistory(sessionId, row) {

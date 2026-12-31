@@ -329,6 +329,13 @@
             <span class="when">· ${ago}</span>
           </div>`;
         }
+        if (r.status === 'failed') {
+          const reason = r.skipReason === 'terminal-changed' ? 'Terminal changed before submission'
+            : r.skipReason === 'submit-failed' ? 'Enter was not sent' : 'Message was not sent';
+          return '<div class="schedule-row"><span class="glyph" style="color:var(--red)">×</span>'
+            + '<span class="label">' + reason + ' · ' + escapeHtml(r.command) + '</span>'
+            + '<span class="when">' + ago + '</span></div>';
+        }
         const reason =
           r.skipReason === 'session-not-running' ? 'session not running'
           : r.skipReason === 'missed-while-down' ? 'missed while server down'
