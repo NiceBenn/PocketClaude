@@ -1714,7 +1714,7 @@ class CWMApp {
             const psProvider = ps.provider || 'claude'; // gsd:provider-literal-allowed (Phase 18 drag-drop default; v1.1-shaped data lacks provider)
             await this.api('POST', '/api/sessions', {
               name: friendlyName, workspaceId: targetWsId, workingDir: ps.projectPath,
-              topic: 'Resumed session', command: 'claude', resumeSessionId: claudeSessionId, provider: psProvider, // gsd:provider-literal-allowed (v1.1 frontend default; refactor deferred to Phase 18)
+              topic: 'Resumed session', command: this.getProviderCliBinary(psProvider), resumeSessionId: claudeSessionId, provider: psProvider,
             });
             this.showToast(`Session "${friendlyName}" added`, 'success');
             await this.loadSessions();
@@ -1735,7 +1735,7 @@ class CWMApp {
             const projProvider = project.provider || 'claude'; // gsd:provider-literal-allowed (Phase 18 drag-drop default; v1.1-shaped data lacks provider)
             await this.api('POST', '/api/sessions', {
               name: project.name, workspaceId: targetWsId, workingDir: project.path,
-              topic: '', command: 'claude', provider: projProvider, // gsd:provider-literal-allowed (v1.1 frontend default; refactor deferred to Phase 18)
+              topic: '', command: this.getProviderCliBinary(projProvider), provider: projProvider,
             });
             this.showToast(`Session "${project.name}" created`, 'success');
             await this.loadSessions();
@@ -2074,7 +2074,11 @@ class CWMApp {
 
       // Handle 204 No Content
       if (res.status === 204) return {};
-      return await res.json();
+      const result = await res.json();
+      if (result?.success === false && /^\/api\/sessions\/[^/]+\/(start|stop|restart)$/.test(path)) {
+        throw new Error(result.error || 'Session action failed.');
+      }
+      return result;
     } catch (err) {
       if (err.message !== 'Unauthorized') {
         console.error(`API ${method} ${path}:`, err);
@@ -10282,8 +10286,6 @@ class CWMApp {
   renderProviderTabs() {
     const host = this.els.sidebarProviderTabs || document.getElementById('sidebar-provider-tabs');
     if (!host) return;
-    host.innerHTML = '';
-    return;
     const enabled = (this.state.providers || []).filter(p => p && p.enabled);
     const active = this.state.activeProviderTab || 'all';
 

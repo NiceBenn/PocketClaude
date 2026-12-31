@@ -57,6 +57,7 @@
 function spawnCommand({
   sessionId,
   providerSessionId = null,
+  newSessionId = null,
   cwd = null,
   bypassPermissions = false,
   flags = [],
@@ -85,6 +86,9 @@ function spawnCommand({
   if (providerSessionId) {
     args.push('--resume');
     args.push(providerSessionId);
+  } else if (newSessionId) {
+    if (!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(newSessionId)) throw new Error('Invalid new session ID');
+    args.push('--session-id', newSessionId);
   }
   if (bypassPermissions) {
     args.push('--dangerously-skip-permissions');

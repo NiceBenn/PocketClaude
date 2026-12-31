@@ -25,7 +25,7 @@ const { setupPushRoutes, setupPushListeners } = require('./push');
 const { setupDeviceRoutes } = require('./device-manager');
 const { getStore } = require('../state/store');
 const { deleteWorkspace, deletionPreview } = require('../core/workspace-manager');
-const { launchSession, stopSession, restartSession } = require('../core/session-manager');
+const { launchSession, stopSession } = require('../core/session-manager');
 const { backupFrontend, restoreFrontend, getBackupStatus } = require('./backup');
 const td = require('../core/td-adapter');
 const { getDataDir } = require('../utils/data-dir');
@@ -103,6 +103,7 @@ function getCostWorker() {
       _costWorkerCallbacks.delete(id);
     }
   });
+  _costWorker.unref();
   return _costWorker;
 }
 
@@ -1447,7 +1448,7 @@ app.post('/api/sessions', requireAuth, (req, res) => {
     workspaceId,
     workingDir: safeDir,
     topic: topic || '',
-    command: safeCommand,
+    command: command ? safeCommand : (registry.getProvider(safeProvider)?.cliBinary || safeCommand),
     resumeSessionId: safeResumeId,
   });
 
@@ -1534,7 +1535,7 @@ app.put('/api/sessions/:id', requireAuth, (req, res) => {
           const resumeSessionId = session.resumeSessionId || req.params.id;
           // Plan 15-01 (DISC-03): dispatch through provider abstraction.
           const provider = getProviderForSession(session);
-          const jsonlPath = provider ? provider.findArtifactPath(resumeSessionId) : null;
+          const jsonlPath = provider?.findArtifactPath?.(resumeSessionId);
           if (jsonlPath) {
             const summaryText = generateSessionSummary(jsonlPath);
             const fullSummary = `**${session.name}**: ${summaryText}`;
@@ -1707,44 +1708,34 @@ app.put('/api/sessions/:id/provider-settings', requireAuth, (req, res) => {
   });
 });
 
-/**
- * POST /api/sessions/:id/start
- * Launch the session process and mark it as recently used.
- */
-app.post('/api/sessions/:id/start', requireAuth, (req, res) => {
-  const store = getStore();
-  const result = launchSession(req.params.id);
+// Web and mobile lifecycle actions must control the same PTY that clients attach to.
+for (const action of ['start', 'stop', 'restart']) {
+  app.post('/api/sessions/:id/' + action, requireAuth, (req, res) => {
+    const store = getStore();
+    const session = store.getSession(req.params.id);
+    if (!session) return res.status(404).json({ success: false, error: 'Session not found.' });
 
-  if (result.success) {
-    store.touchRecent(req.params.id);
-  }
+    const manager = getPtyManager();
+    const running = manager?.getSession(session.id)?.alive;
+    if (action === 'start' && (running || (session.status === 'running' && session.pid))) {
+      return res.status(409).json({ success: false, error: 'Session is already running.' });
+    }
+    if (action !== 'start') {
+      const stopped = running
+        ? { success: manager.killSession(session.id, action === 'stop' ? 'Session stopped' : 'Session restarting') }
+        : stopSession(session.id);
+      if (!stopped.success) return res.status(500).json({ success: false, error: stopped.error || 'Could not stop terminal.' });
+      if (action === 'stop') return res.json({ success: true });
+    }
 
-  return res.json(result);
-});
-
-/**
- * POST /api/sessions/:id/stop
- * Stop the running session process.
- */
-app.post('/api/sessions/:id/stop', requireAuth, (req, res) => {
-  const result = stopSession(req.params.id);
-  return res.json(result);
-});
-
-/**
- * POST /api/sessions/:id/restart
- * Restart the session process and mark it as recently used.
- */
-app.post('/api/sessions/:id/restart', requireAuth, (req, res) => {
-  const store = getStore();
-  const result = restartSession(req.params.id);
-
-  if (result.success) {
-    store.touchRecent(req.params.id);
-  }
-
-  return res.json(result);
-});
+    const launched = manager ? manager.spawnStoredSession(session) : launchSession(session.id);
+    if (!launched?.pid || launched.success === false) {
+      return res.status(500).json({ success: false, error: launched?.error || 'Could not start terminal.' });
+    }
+    store.touchRecent(session.id);
+    return res.json({ success: true, pid: launched.pid });
+  });
+}
 
 // ──────────────────────────────────────────────────────────
 //  SCROLLBACK & LOGS PAGINATION
@@ -3308,32 +3299,13 @@ app.get('/api/sessions/:id/cost', requireAuth, (req, res) => {
   const store = getStore();
   const session = store.getSession(req.params.id);
 
-  // Plan 15-01 (DISC-03): dispatch through provider abstraction. Reused
-  // across primary, workingDir-fallback, and last-resort lookups below.
   const provider = getProviderForSession(session);
-
-  let resumeSessionId = (session && session.resumeSessionId) || null;
-  let jsonlPath = (resumeSessionId && provider) ? provider.findArtifactPath(resumeSessionId) : null;
-
-  // Fallback: if no JSONL found by resumeSessionId, try matching by workingDir.
-  // This handles discovered/imported sessions that don't have resumeSessionId set.
-  if (!jsonlPath && session && session.workingDir) {
-    const fallback = provider ? provider.findArtifactByWorkingDir(session.workingDir) : null;
-    if (fallback) {
-      jsonlPath = fallback.jsonlPath;
-      // Backfill the resumeSessionId so future lookups are fast
-      if (!session.resumeSessionId) {
-        store.updateSession(req.params.id, { resumeSessionId: fallback.claudeSessionId });
-        resumeSessionId = fallback.claudeSessionId;
-      }
-    }
+  if (!session) return res.status(404).json({ error: 'Session not found.' });
+  if (!provider?.supportsCost?.() || !provider.findArtifactPath) {
+    return res.json({ sessionId: session.id, supported: false, cost: null, tokens: null });
   }
-
-  // Last resort: try the PocketClaude session ID directly (unlikely to match, but try)
-  if (!jsonlPath && !resumeSessionId) {
-    jsonlPath = provider ? provider.findArtifactPath(req.params.id) : null;
-    resumeSessionId = req.params.id;
-  }
+  const resumeSessionId = session.resumeSessionId || session.id;
+  const jsonlPath = provider.findArtifactPath?.(resumeSessionId);
 
   if (!jsonlPath) {
     return res.json({
@@ -3396,6 +3368,7 @@ app.get('/api/cost/batch', requireAuth, async (req, res) => {
     const store = getStore();
     const allWorkspaces = store.getAllWorkspacesList();
     const costs = {};
+    const unsupportedSessionIds = [];
     const pending = []; // Async calculations to run off the main thread
 
     for (const workspace of allWorkspaces) {
@@ -3405,8 +3378,11 @@ app.get('/api/cost/batch', requireAuth, async (req, res) => {
         if (!resumeSessionId) continue;
         // Plan 15-01 (DISC-03): dispatch through provider abstraction.
         const provider = getProviderForSession(session);
-        const jsonlPath = provider ? provider.findArtifactPath(resumeSessionId) : null;
-        if (!jsonlPath) continue;
+        const jsonlPath = provider?.supportsCost?.() && provider.findArtifactPath?.(resumeSessionId);
+        if (!jsonlPath) {
+          if (!provider?.supportsCost?.()) unsupportedSessionIds.push(session.id);
+          continue;
+        }
 
         try {
           const stat = fs.statSync(jsonlPath);
@@ -3454,7 +3430,7 @@ app.get('/api/cost/batch', requireAuth, async (req, res) => {
     // Wait for all async calculations to complete
     if (pending.length > 0) await Promise.all(pending);
 
-    return res.json({ costs });
+    return res.json({ costs, unsupportedSessionIds });
   } catch (err) {
     return res.status(500).json({ error: 'Batch cost failed: ' + err.message });
   }
@@ -3481,7 +3457,7 @@ app.get('/api/quota-overview', requireAuth, async (req, res) => {
 
         // Plan 15-01 (DISC-03): dispatch through provider abstraction.
         const provider = getProviderForSession(session);
-        const jsonlPath = provider ? provider.findArtifactPath(resumeSessionId) : null;
+        const jsonlPath = provider?.supportsCost?.() && provider.findArtifactPath?.(resumeSessionId);
         if (!jsonlPath) continue;
 
         try {
@@ -3599,7 +3575,7 @@ app.get('/api/workspaces/:id/cost', requireAuth, async (req, res) => {
 
     // Plan 15-01 (DISC-03): dispatch through provider abstraction.
     const provider = getProviderForSession(session);
-    const jsonlPath = provider ? provider.findArtifactPath(resumeSessionId) : null;
+    const jsonlPath = provider?.supportsCost?.() && provider.findArtifactPath?.(resumeSessionId);
     if (!jsonlPath) continue;
 
     try {
@@ -3725,7 +3701,7 @@ app.get('/api/workspaces/:id/analytics', requireAuth, (req, res) => {
 
       // Plan 15-01 (DISC-03): dispatch through provider abstraction.
       const provider = getProviderForSession(s);
-      const jsonlPath = provider ? provider.findArtifactPath(resumeSessionId) : null;
+      const jsonlPath = provider?.supportsCost?.() && provider.findArtifactPath?.(resumeSessionId);
       if (!jsonlPath) continue;
 
       try {
@@ -4469,7 +4445,7 @@ app.get('/api/sessions/:id/export-context', requireAuth, async (req, res) => {
   // to claudeProvider when req.params.id is a direct Claude UUID (no store
   // session record), preserving the route's pre-Phase-15 behavior.
   const provider = getProviderForSession(session) || claudeProvider;
-  const jsonlPath = provider.findArtifactPath(claudeSessionId);
+  const jsonlPath = provider.findArtifactPath?.(claudeSessionId);
 
   if (!jsonlPath) {
     // No JSONL file found - return basic info from store session data
@@ -4772,7 +4748,7 @@ app.post('/api/sessions/:id/extract-tasks', requireAuth, async (req, res) => {
 
   // Plan 15-01 (DISC-03): dispatch through provider abstraction.
   const provider = getProviderForSession(session) || claudeProvider;
-  const jsonlPath = provider.findArtifactPath(claudeSessionId);
+  const jsonlPath = provider.findArtifactPath?.(claudeSessionId);
   if (!jsonlPath) {
     return res.status(404).json({ error: 'No conversation data found. This session may not have an active Claude conversation yet. Start Claude in this terminal first, or try a discovered session.' });
   }
@@ -5190,7 +5166,7 @@ app.post('/api/sessions/:id/refocus', requireAuth, (req, res) => {
 
   // Plan 15-01 (DISC-03): dispatch through provider abstraction.
   const provider = getProviderForSession(session);
-  const jsonlPath = provider ? provider.findArtifactPath(claudeSessionId) : null;
+  const jsonlPath = provider?.findArtifactPath?.(claudeSessionId);
   if (!jsonlPath) {
     return res.status(404).json({ error: 'No conversation data found. This session may not have an active Claude conversation yet. Start Claude in this terminal first, or try a discovered session.' });
   }
@@ -5541,7 +5517,7 @@ app.get('/api/sessions/:id/subagents', requireAuth, (req, res) => {
   // to claudeProvider when req.params.id is a direct Claude UUID with no
   // store session record (preserves pre-Phase-15 behavior).
   const provider = getProviderForSession(session) || claudeProvider;
-  const jsonlPath = provider.findArtifactPath(resumeSessionId);
+  const jsonlPath = provider.findArtifactPath?.(resumeSessionId);
   if (!jsonlPath) {
     return res.json({
       sessionId: req.params.id,
@@ -5707,7 +5683,7 @@ app.post('/api/sessions/:id/summarize', requireAuth, (req, res) => {
   const resumeSessionId = session.resumeSessionId || req.params.id;
   // Plan 15-01 (DISC-03): dispatch through provider abstraction.
   const provider = getProviderForSession(session);
-  const jsonlPath = provider ? provider.findArtifactPath(resumeSessionId) : null;
+  const jsonlPath = provider?.findArtifactPath?.(resumeSessionId);
 
   if (!jsonlPath) {
     return res.json({ summary: null, message: 'No JSONL data found' });
@@ -8167,7 +8143,7 @@ function getGlobalSessionFileMap() {
   for (const session of activeSessions) {
     // Plan 15-01 (DISC-03): dispatch through provider abstraction.
     const provider = getProviderForSession(session);
-    const jsonlPath = provider ? provider.findArtifactPath(session.resumeSessionId) : null;
+    const jsonlPath = provider?.findArtifactPath?.(session.resumeSessionId);
     if (!jsonlPath) continue;
     checkedSessions++;
     const files = extractModifiedFilesFromJsonl(jsonlPath);
@@ -8180,7 +8156,7 @@ function getGlobalSessionFileMap() {
     }
   }
 
-  _jsonlConflictCache = { sessionFiles, checkedSessions };
+  _jsonlConflictCache = { sessionFiles, checkedSessions, uncheckedSessions: activeSessions.length - checkedSessions };
   _jsonlConflictCacheTime = now;
   return _jsonlConflictCache;
 }
@@ -8196,7 +8172,7 @@ function getGlobalSessionFileMap() {
  * @returns {{ conflicts: Array<{ file: string, sessions: Array<{ id: string, name: string }> }>, checkedSessions: number, timestamp: string }}
  */
 app.get('/api/conflicts', requireAuth, (req, res) => {
-  const { sessionFiles, checkedSessions } = getGlobalSessionFileMap();
+  const { sessionFiles, checkedSessions, uncheckedSessions } = getGlobalSessionFileMap();
 
   // Cross-reference: find files that appear in 2+ sessions
   const fileToSessions = new Map(); // normalizedPath -> [{ id, name }]
@@ -8226,6 +8202,7 @@ app.get('/api/conflicts', requireAuth, (req, res) => {
   return res.json({
     conflicts,
     checkedSessions,
+    uncheckedSessions,
     timestamp: new Date().toISOString(),
   });
 });
@@ -8589,34 +8566,16 @@ app.use((err, req, res, _next) => {
 let _ptyManager = null;
 let _scheduler = null;
 
-/**
- * Backfill resumeSessionId for sessions that have a workingDir but no resumeSessionId.
- * This ensures cost tracking works for discovered/imported sessions and any sessions
- * where PTY backfill failed. Runs once at startup, non-blocking.
- */
+// A directory can contain many unrelated conversations. Only exact IDs are recoverable.
 function backfillResumeSessionIds() {
-  try {
-    const store = getStore();
-    const sessions = store.getAllSessionsList();
-    let backfilled = 0;
-
-    for (const session of sessions) {
-      if (session.resumeSessionId || !session.workingDir) continue;
-
-      // Plan 15-01 (DISC-03): dispatch through provider abstraction.
-      const provider = getProviderForSession(session);
-      const result = provider ? provider.findArtifactByWorkingDir(session.workingDir) : null;
-      if (result) {
-        store.updateSession(session.id, { resumeSessionId: result.claudeSessionId });
-        backfilled++;
-      }
+  const store = getStore();
+  const sessions = store.getAllSessionsList();
+  const bound = new Set(sessions.map(s => s.resumeSessionId).filter(Boolean));
+  for (const session of sessions) {
+    if (session.resumeSessionId || bound.has(session.id)) continue;
+    if (getProviderForSession(session)?.findArtifactPath?.(session.id)) {
+      store.updateSession(session.id, { resumeSessionId: session.id });
     }
-
-    if (backfilled > 0) {
-      console.log(`[Server] Backfilled resumeSessionId for ${backfilled} session(s)`);
-    }
-  } catch (err) {
-    console.error('[Server] Failed to backfill resumeSessionIds:', err.message);
   }
 }
 
@@ -8725,6 +8684,7 @@ module.exports = {
   // test/find-jsonl-refactor.test.js. Production callers do not consume
   // this export; the helper is invoked inline by route handlers above.
   getProviderForSession,
+  backfillResumeSessionIds,
   // Plan 15-02 (DISC-01/02/04/05): exposed for the integration tests in
   // test/discover-route.test.js (cache-spy, snapshot semantics, per-
   // provider invalidation). Production callers do not consume these

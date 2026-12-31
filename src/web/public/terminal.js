@@ -660,7 +660,7 @@ class TerminalPane {
       this.connected = false;
       this._log('WebSocket CLOSED code=' + event.code + ' reason=' + (event.reason || 'none'));
 
-      if (event.code === 1000 && event.reason === 'Project deleted') {
+      if (event.code === 1000 && ['Project deleted', 'Session stopped'].includes(event.reason)) {
         this.onFatalError?.(this.sessionId);
         return;
       }

@@ -139,7 +139,7 @@ const MAX_SCROLLBACK_CHARS = 100 * 1024; // 100KB
  * @param {(err: Error|null, hit: {dirName: string, file: string, bornAt: number}|null) => void} onResult
  * @returns {() => void} cancel function (idempotent)
  */
-function waitForNewJsonl({ candidateDirsFn, snapshot, timeoutMs, claudeProjectsDir }, onResult) {
+function waitForNewJsonl({ candidateDirsFn, snapshot, timeoutMs, claudeProjectsDir, expectedFile }, onResult) {
   let done = false;
   const watchers = [];
   let timer = null;
@@ -161,7 +161,7 @@ function waitForNewJsonl({ candidateDirsFn, snapshot, timeoutMs, claudeProjectsD
   };
 
   const tryAcceptFile = (dirName, file) => {
-    if (!file || !file.endsWith('.jsonl')) return false;
+    if (!file || !file.endsWith('.jsonl') || (expectedFile && file !== expectedFile)) return false;
     if (snapshot.has(dirName + '/' + file)) return false;
     let stat;
     try { stat = fs.statSync(path.join(claudeProjectsDir, dirName, file)); } catch (_) { return false; }
@@ -198,6 +198,7 @@ function waitForNewJsonl({ candidateDirsFn, snapshot, timeoutMs, claudeProjectsD
       try { entries = fs.readdirSync(path.join(claudeProjectsDir, dirName)); } catch (_) { continue; }
       for (const f of entries) {
         if (!f.endsWith('.jsonl')) continue;
+        if (expectedFile && f !== expectedFile) continue;
         if (snapshot.has(dirName + '/' + f)) continue;
         let stat;
         try { stat = fs.statSync(path.join(claudeProjectsDir, dirName, f)); } catch (_) { continue; }
@@ -362,7 +363,12 @@ class PtySessionManager {
 
     // ── Block B (Plan 14-04): Build descriptor (provider OR inline) ──
     let descriptor;
+    let newSessionId = null;
     if (useProvider) {
+      if (providerId === 'claude' && storeSession && !resumeSessionId) { // gsd:provider-literal-allowed
+        if (provider.findArtifactPath?.(sessionId)) resumeSessionId = sessionId;
+        else if (/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(sessionId)) newSessionId = sessionId;
+      }
       // Phase 21 Plan 21-01: per-session providerSettings drives provider CLI flags.
       // Two lookup paths:
       //   1. Store-managed: storeSession.providerSettings[providerId]
@@ -396,6 +402,7 @@ class PtySessionManager {
         descriptor = provider.spawnCommand({
           sessionId,
           providerSessionId: resumeSessionId,
+          newSessionId,
           cwd,
           bypassPermissions,
           flags,
@@ -651,7 +658,8 @@ class PtySessionManager {
         }
       }
 
-      // Update store status
+      // An old PTY may exit after its replacement is already running.
+      if (this.sessions.get(sessionId) !== session) return;
       try {
         const store = getStore();
         store.updateSessionStatus(sessionId, 'stopped', null);
@@ -670,53 +678,15 @@ class PtySessionManager {
 
     console.log(`[PTY] Spawned session ${sessionId} (PID: ${ptyProcess.pid}) cmd: "${fullCommand}" cwd: "${cwd || process.cwd()}"`);
 
-    // ── Async: detect Claude session UUID from new JSONL after spawn ──
-    // Claude Code creates a JSONL file in ~/.claude/projects/<encoded-cwd>/<uuid>.jsonl.
-    // We snapshot the set of existing JSONLs synchronously at spawn time and
-    // hand off to waitForNewJsonl, which fires on fs.watch events and falls
-    // back to a final rescan at t+8s. Snapshot diff prevents binding to a
-    // pre-existing transcript whose mtime drifted; fs.watch makes the binding
-    // sub-second on the happy path.
-    //
-    // Plan 14-04 gate: this Claude-specific watcher only fires when the
-    // session is using the Claude provider via the default command. Future
-    // providers (Codex etc.) and arbitrary-command spawns (scheduler, td,
-    // templates) skip it entirely.
-    if (useProvider && providerId === 'claude' /* gsd:provider-literal-allowed (Claude-specific JSONL watcher) */ && resolvedCwd && !resumeSessionId) {
+    // Only bind a transcript created under this managed session's own UUID.
+    // A sibling terminal may be writing to the very same project directory.
+    if (newSessionId) {
       const claudeDir = path.join(os.homedir(), '.claude', 'projects');
-      const findCandidateDirs = () => {
-        try {
-          if (!fs.existsSync(claudeDir)) return [];
-          return fs.readdirSync(claudeDir).filter(d => {
-            try {
-              const decoded = decodeURIComponent(d);
-              const normalizedDecoded = decoded.replace(/[/\\]/g, path.sep);
-              const normalizedCwd = resolvedCwd.replace(/[/\\]/g, path.sep);
-              return normalizedDecoded === normalizedCwd;
-            } catch (_) {
-              return false;
-            }
-          });
-        } catch (_) {
-          return [];
-        }
-      };
-
-      // Pre-spawn snapshot of JSONLs that already existed in candidate dirs.
-      // Keys are "<dirName>/<file>" so identical UUIDs in sibling dirs stay distinct.
-      const preSnapshot = new Set();
-      for (const dirName of findCandidateDirs()) {
-        try {
-          for (const f of fs.readdirSync(path.join(claudeDir, dirName))) {
-            if (f.endsWith('.jsonl')) preSnapshot.add(dirName + '/' + f);
-          }
-        } catch (_) {}
-      }
-
+      const candidateDirsFn = () => [resolvedCwd.replace(/[^a-zA-Z0-9]/g, '-')];
       const cancelWatch = waitForNewJsonl(
-        { candidateDirsFn: findCandidateDirs, snapshot: preSnapshot, timeoutMs: 8000, claudeProjectsDir: claudeDir },
+        { candidateDirsFn, snapshot: new Set(), expectedFile: newSessionId + '.jsonl', timeoutMs: 8000, claudeProjectsDir: claudeDir },
         (err, hit) => {
-          if (err || !hit) {
+          if (err || !hit || this.sessions.get(sessionId) !== session) {
             console.log(`[PTY] No new JSONL appeared for ${sessionId}; skipping resumeSessionId backfill`);
             return;
           }
@@ -739,7 +709,7 @@ class PtySessionManager {
                 `[PTY] Refusing to backfill resumeSessionId=${uuid} for session ${sessionId}: ` +
                 `already owned by session ${conflict.id} ("${conflict.name || ''}")`
               );
-            } else if (store.getSession(sessionId)) {
+            } else if (store.getSession(sessionId) && !store.getSession(sessionId).resumeSessionId) {
               store.updateSession(sessionId, { resumeSessionId: uuid });
               console.log(`[PTY] Backfilled resumeSessionId=${uuid} for session ${sessionId}`);
               backfilled = true;
@@ -767,6 +737,22 @@ class PtySessionManager {
     return session;
   }
 
+  spawnStoredSession(storeSession, spawnOpts = {}) {
+    return this.spawnSession(storeSession.id, {
+      command: storeSession.command || 'claude', // gsd:provider-literal-allowed (v1.1 back-compat default)
+      cwd: storeSession.workingDir || undefined,
+      bypassPermissions: storeSession.bypassPermissions || false,
+      verbose: storeSession.verbose || false,
+      model: storeSession.model || null,
+      agentTeams: storeSession.agentTeams || false,
+      resumeSessionId: storeSession.resumeSessionId || null,
+      // Only inject initialPrompt and flags on first launch (no resumeSessionId yet)
+      initialPrompt: storeSession.resumeSessionId ? null : (storeSession.initialPrompt || null),
+      flags: storeSession.resumeSessionId ? [] : (storeSession.flags || []),
+      ...spawnOpts,
+    });
+  }
+
   /**
    * Attach a WebSocket client to a PTY session.
    * If the session doesn't exist, attempts to spawn it from store data.
@@ -785,19 +771,7 @@ class PtySessionManager {
         const storeSession = store.getSession(sessionId);
         if (storeSession) {
           console.log(`[PTY] Spawning from store data for ${sessionId}: resumeSessionId=${storeSession.resumeSessionId}, cwd=${storeSession.workingDir}, cmd=${storeSession.command}`);
-          session = this.spawnSession(sessionId, {
-            command: storeSession.command || 'claude', // gsd:provider-literal-allowed (v1.1 back-compat default)
-            cwd: storeSession.workingDir || undefined,
-            bypassPermissions: storeSession.bypassPermissions || false,
-            verbose: storeSession.verbose || false,
-            model: storeSession.model || null,
-            agentTeams: storeSession.agentTeams || false,
-            resumeSessionId: storeSession.resumeSessionId || null,
-            // Only inject initialPrompt and flags on first launch (no resumeSessionId yet)
-            initialPrompt: storeSession.resumeSessionId ? null : (storeSession.initialPrompt || null),
-            flags: storeSession.resumeSessionId ? [] : (storeSession.flags || []),
-            ...spawnOpts,
-          });
+          session = this.spawnStoredSession(storeSession, spawnOpts);
         } else {
           console.log(`[PTY] No store data for ${sessionId}, spawning with provided options`);
           // No store data - spawn with provided options

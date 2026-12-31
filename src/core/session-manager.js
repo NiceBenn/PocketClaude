@@ -99,6 +99,11 @@ function launchSession(sessionId) {
     }
 
     const pid = child.pid;
+    child.once('error', err => {
+      if (store.getSession(sessionId)?.pid === pid) store.updateSessionStatus(sessionId, 'error', null);
+      store.addSessionLog(sessionId, 'Failed to launch: ' + err.message);
+    });
+    if (!pid) return { success: false, error: 'Could not launch the session process.' };
 
     // Unref so the parent process can exit independently
     child.unref();
@@ -128,7 +133,7 @@ function stopSession(sessionId) {
     return { success: false, error: `Session ${sessionId} not found` };
   }
 
-  if (session.status !== 'running' || !session.pid) {
+  if (!session.pid) {
     store.updateSessionStatus(sessionId, 'stopped', null);
     return { success: true };
   }
@@ -139,7 +144,8 @@ function stopSession(sessionId) {
     store.addSessionLog(sessionId, `Session stopped (PID ${session.pid} killed)`);
     return { success: true };
   } catch (err) {
-    // Process may already be dead - that's fine, mark as stopped anyway
+    if (err.code !== 'ESRCH') return { success: false, error: err.message };
+    // Process has already exited.
     store.updateSessionStatus(sessionId, 'stopped', null);
     store.addSessionLog(sessionId, `Session stop - process already exited (${err.message})`);
     return { success: true };

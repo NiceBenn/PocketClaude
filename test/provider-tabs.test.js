@@ -314,7 +314,7 @@ function makeHarness(opts) {
 
 // (B1) renderProviderTabs HTML output: one enabled provider produces two tabs (All + provider).
 check('renderProviderTabs emits All + one tab when one provider is enabled', () => {
-  withFakeGlobals(() => {
+  return withFakeGlobals(() => {
     const h = makeHarness();
     global._idMap['sidebar-provider-tabs'] = h.els.sidebarProviderTabs;
     h.state.providers = [{ id: 'claude', displayName: 'Claude', enabled: true }];
@@ -330,7 +330,7 @@ check('renderProviderTabs emits All + one tab when one provider is enabled', () 
 
 // (B2) renderProviderTabs with two enabled providers preserves registration order with "All" first.
 check('renderProviderTabs emits All first, then providers in registration order', () => {
-  withFakeGlobals(() => {
+  return withFakeGlobals(() => {
     const h = makeHarness();
     global._idMap['sidebar-provider-tabs'] = h.els.sidebarProviderTabs;
     h.state.providers = [
@@ -349,7 +349,7 @@ check('renderProviderTabs emits All first, then providers in registration order'
 
 // (B3) Active tab carries .active class AND data-provider matching state.activeProviderTab.
 check('renderProviderTabs marks the active tab with .active class', () => {
-  withFakeGlobals(() => {
+  return withFakeGlobals(() => {
     const h = makeHarness();
     global._idMap['sidebar-provider-tabs'] = h.els.sidebarProviderTabs;
     h.state.providers = [
@@ -374,7 +374,7 @@ check('renderProviderTabs marks the active tab with .active class', () => {
 
 // (B4) setActiveProviderTab mutates state, writes localStorage, calls re-renders.
 check('setActiveProviderTab mutates state, persists, and re-renders', () => {
-  withFakeGlobals(() => {
+  return withFakeGlobals(() => {
     const h = makeHarness();
     global._idMap['sidebar-provider-tabs'] = h.els.sidebarProviderTabs;
     h.state.providers = [{ id: 'codex', displayName: 'ChatGPT', enabled: true }];
@@ -393,7 +393,7 @@ check('setActiveProviderTab mutates state, persists, and re-renders', () => {
 
 // (B5) setActiveProviderTab captures and restores scroll positions per tab.
 check('setActiveProviderTab captures pre-render scrollTop and restores in rAF', () => {
-  withFakeGlobals(() => {
+  return withFakeGlobals(() => {
     const h = makeHarness();
     global._idMap['sidebar-provider-tabs'] = h.els.sidebarProviderTabs;
     h.state.providers = [
@@ -432,7 +432,7 @@ check('setActiveProviderTab captures pre-render scrollTop and restores in rAF', 
 
 // (B6) _countAllSessions and _countSessionsByProvider tally correctly.
 check('_countAllSessions and _countSessionsByProvider tally per provider', () => {
-  withFakeGlobals(() => {
+  return withFakeGlobals(() => {
     const h = makeHarness();
     h.state.allSessions = [
       { id: 's1', provider: 'claude' },
@@ -449,7 +449,7 @@ check('_countAllSessions and _countSessionsByProvider tally per provider', () =>
 
 // (B7) _patchProviderTabBadges updates only badge text; never calls renderProviderTabs.
 check('_patchProviderTabBadges patches badge text in-place; no full re-render', () => {
-  withFakeGlobals(() => {
+  return withFakeGlobals(() => {
     const h = makeHarness();
     global._idMap['sidebar-provider-tabs'] = h.els.sidebarProviderTabs;
     h.state.providers = [{ id: 'claude', displayName: 'Claude', enabled: true }];
@@ -487,7 +487,7 @@ check('_patchProviderTabBadges patches badge text in-place; no full re-render', 
 // this functional test confirms that switching tabs causes a re-render so
 // the filter is re-evaluated.
 check('Switching to a specific provider tab triggers renderWorkspaces re-evaluation', () => {
-  withFakeGlobals(() => {
+  return withFakeGlobals(() => {
     const h = makeHarness();
     global._idMap['sidebar-provider-tabs'] = h.els.sidebarProviderTabs;
     h.state.providers = [
@@ -528,7 +528,7 @@ check('loadProviders normalises bare-array and { providers } response shapes', a
 // (B10) Stranded-tab fallback: if active tab refers to a disabled provider,
 // renderProviderTabs resets activeProviderTab to 'all'.
 check('renderProviderTabs falls back to "all" when active tab provider is disabled', () => {
-  withFakeGlobals(() => {
+  return withFakeGlobals(() => {
     const h = makeHarness();
     global._idMap['sidebar-provider-tabs'] = h.els.sidebarProviderTabs;
     h.state.providers = [
