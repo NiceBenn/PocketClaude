@@ -5790,11 +5790,11 @@ const gitQueue = [];
  * @param {string} cwd - working directory for the git command
  * @returns {Promise<string>} stdout from the git process
  */
-function gitExec(args, cwd) {
+function gitExec(args, cwd, timeout = 5000) {
   return new Promise((resolve, reject) => {
     const run = () => {
       gitRunning++;
-      execFile('git', args, { cwd, timeout: 5000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+      execFile('git', args, { cwd, timeout, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
         gitRunning--;
         // Drain next queued command if any
         const next = gitQueue.shift();
@@ -6660,44 +6660,34 @@ app.post('/api/worktree-tasks/:id/diff', requireAuth, async (req, res) => {
 //  SELF-UPDATE
 // ──────────────────────────────────────────────────────────
 
-app.get('/api/version', requireAuth, async (req, res) => {
-  try {
-    const pkg = require('../../package.json');
-    const currentVersion = pkg.version;
-
-    // Check git for updates
-    const appDir = path.resolve(__dirname, '..', '..');
-    let updateAvailable = false;
-    let remoteVersion = currentVersion;
-    let commitsBehind = 0;
-
-    try {
-      // Fetch latest from remote
-      execSync('git fetch origin main --quiet', { cwd: appDir, timeout: 10000, stdio: ['pipe', 'pipe', 'pipe'] });
-
-      // Check how many commits behind
-      const behindOutput = execSync('git rev-list HEAD..origin/main --count', { cwd: appDir, timeout: 5000, encoding: 'utf-8' }).trim();
-      commitsBehind = parseInt(behindOutput, 10) || 0;
-      updateAvailable = commitsBehind > 0;
-
-      // Get the latest commit message from remote
-      if (updateAvailable) {
-        const latestMsg = execSync('git log origin/main -1 --format=%s', { cwd: appDir, timeout: 5000, encoding: 'utf-8' }).trim();
-        remoteVersion = `${currentVersion}+${commitsBehind}`;
-      }
-    } catch (_) {
-      // Git operations may fail if not a git repo or no network
-    }
-
-    res.json({
-      version: currentVersion,
-      updateAvailable,
-      commitsBehind,
-      remoteVersion,
-    });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to check version: ' + err.message });
+// Only update the project checkout, never a parent repository or the upstream fork.
+async function checkUpdateSource(appDir) {
+  const root = (await gitExec(['rev-parse', '--show-toplevel'], appDir)).trim();
+  if (fs.realpathSync(root) !== fs.realpathSync(appDir)) throw new Error('Not a PocketClaude checkout.');
+  const origin = (await gitExec(['remote', 'get-url', 'origin'], appDir)).trim();
+  if (!/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)NiceBenn\/PocketClaude(?:\.git)?\/?$/i.test(origin)) {
+    throw new Error('Updates require origin to point to NiceBenn/PocketClaude.');
   }
+  if ((await gitExec(['branch', '--show-current'], appDir)).trim() !== 'main') {
+    throw new Error('Updates require the main branch.');
+  }
+}
+
+app.get('/api/version', requireAuth, async (req, res) => {
+  const version = require('../../package.json').version;
+  const appDir = path.resolve(__dirname, '..', '..');
+  let commitsBehind = 0;
+  try {
+    await checkUpdateSource(appDir);
+    await gitExec(['fetch', '--quiet', 'origin', 'main'], appDir, 15000);
+    const counts = await gitExec(['rev-list', '--left-right', '--count', 'HEAD...origin/main'], appDir);
+    const [ahead, behind] = counts.trim().split(/\s+/).map(Number);
+    if (ahead === 0) commitsBehind = behind;
+  } catch { /* version display still works without a checkout or network */ }
+  res.json({
+    version, updateAvailable: commitsBehind > 0, commitsBehind,
+    remoteVersion: commitsBehind ? version + '+' + commitsBehind : version,
+  });
 });
 
 app.post('/api/update', requireAuth, async (req, res) => {
@@ -6716,7 +6706,9 @@ app.post('/api/update', requireAuth, async (req, res) => {
     // Step 1: Git pull
     sendStep('pull', 'running', 'Pulling latest changes from origin/main...');
     try {
-      const pullOutput = execSync('git pull origin main', { cwd: appDir, timeout: 30000, encoding: 'utf-8' });
+      await checkUpdateSource(appDir);
+      if (await gitExec(['status', '--porcelain'], appDir)) throw new Error('Save local changes before updating.');
+      const pullOutput = await gitExec(['pull', '--ff-only', 'origin', 'main'], appDir, 30000);
       sendStep('pull', 'done', pullOutput.trim().substring(0, 200));
     } catch (err) {
       sendStep('pull', 'error', (err.stderr || err.message || '').substring(0, 200));
@@ -6761,6 +6753,7 @@ app.post('/api/update', requireAuth, async (req, res) => {
       const guiPath = path.join(__dirname, '..', 'gui.js');
 
       // Write a tiny restart script that waits for the port to free up, then starts
+      fs.mkdirSync(path.join(projectRoot, 'state'), { recursive: true });
       const restartScript = path.join(projectRoot, 'state', '_restart.js');
       const port = parseInt(process.env.PORT, 10) || 3456;
       fs.writeFileSync(restartScript, `
@@ -7990,6 +7983,7 @@ module.exports = {
   // this export; the helper is invoked inline by route handlers above.
   getProviderForSession,
   backfillResumeSessionIds,
+  checkUpdateSource,
   // Plan 15-02 (DISC-01/02/04/05): exposed for the integration tests in
   // test/discover-route.test.js (cache-spy, snapshot semantics, per-
   // provider invalidation). Production callers do not consume these
