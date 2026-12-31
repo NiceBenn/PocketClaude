@@ -6934,6 +6934,7 @@ app.put('/api/worktree-tasks/:id', requireAuth, (req, res) => {
  * Merge the worktree branch back to the base branch, cleanup worktree and branch.
  * Accepts optional body: { squash, commitMessage, pushToRemote }
  */
+const mergingRepos = new Set();
 app.post('/api/worktree-tasks/:id/merge', requireAuth, async (req, res) => {
   const store = getStore();
   const tasks = store.getWorktreeTasks();
@@ -6942,9 +6943,16 @@ app.post('/api/worktree-tasks/:id/merge', requireAuth, async (req, res) => {
   if (task.status !== 'review') return res.status(400).json({ error: 'Task must be in review status to merge' });
 
   const { squash, commitMessage, pushToRemote } = req.body || {};
+  const repoDir = path.resolve(task.repoDir);
+  if (mergingRepos.has(repoDir)) return res.status(409).json({ error: 'A merge is already running for this repository.' });
+  mergingRepos.add(repoDir);
 
   try {
-    const repoDir = task.repoDir;
+    // Never switch branches or commit an index containing the user's own changes.
+    for (const dir of new Set([repoDir, task.worktreePath].filter(Boolean))) {
+      const changes = await gitExec(['status', '--porcelain'], dir);
+      if (changes) return res.status(409).json({ error: 'Commit or stash changes in ' + dir + ' before merging:\n' + changes });
+    }
     const baseBranch = task.baseBranch || 'main';
     const defaultMsg = `Merge worktree task: ${task.description}`;
     const msg = commitMessage && commitMessage.trim() ? commitMessage.trim() : defaultMsg;
@@ -6953,8 +6961,13 @@ app.post('/api/worktree-tasks/:id/merge', requireAuth, async (req, res) => {
     await gitExec(['checkout', baseBranch], repoDir);
 
     if (squash) {
-      // Squash merge: combines all commits into one
+      const files = ['diff', '--name-only', '--no-renames', '-z'];
+      const expected = new Set((await gitExec([...files, 'HEAD...' + task.branch], repoDir)).split('\0'));
       await gitExec(['merge', '--squash', task.branch], repoDir);
+      const staged = (await gitExec([...files, '--cached'], repoDir)).split('\0').filter(Boolean);
+      if (!staged.length || staged.some(file => !expected.has(file))) {
+        return res.status(409).json({ error: 'Unexpected staged files. Review the index before committing.' });
+      }
       await gitExec(['commit', '-m', msg], repoDir);
     } else {
       // Regular merge with no-ff for clean history
@@ -6987,6 +7000,8 @@ app.post('/api/worktree-tasks/:id/merge', requireAuth, async (req, res) => {
     res.json({ success: true, message: `Merged ${task.branch} into ${baseBranch}${pushed ? ' and pushed' : ''}`, pushed });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  } finally {
+    mergingRepos.delete(repoDir);
   }
 });
 

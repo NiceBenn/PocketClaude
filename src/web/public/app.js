@@ -17119,7 +17119,8 @@ class CWMApp {
         commitMessage: result.commitMessage || defaultMsg,
         pushToRemote: !!result.pushToRemote,
       });
-      this.showToast(res.message || `Merged ${task.branch} into ${baseBranch}`, 'success');
+      if (result.pushToRemote && !res.pushed) this.showToast('Merged locally, but the push failed.', 'warning');
+      else this.showToast(res.message, 'success');
       // Refresh views
       if (this.state.viewMode === 'tasks') {
         this.renderTasksView();
