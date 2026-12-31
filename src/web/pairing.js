@@ -170,7 +170,9 @@ function setupPairing(app, { requireAuth, addToken, generateToken, isRateLimited
   app.post('/api/auth/pair', (req, res) => {
     // Rate limiting
     const clientIp = req.ip || req.connection.remoteAddress || 'unknown';
-    if (isRateLimited(clientIp)) {
+    const rate = isRateLimited(clientIp);
+    if (rate.limited) {
+      res.setHeader('Retry-After', String(rate.retryAfter));
       return res.status(429).json({
         success: false,
         error: 'Too many pairing attempts. Try again in 1 minute.',

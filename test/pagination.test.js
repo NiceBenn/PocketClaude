@@ -119,7 +119,8 @@ function seedTestData(store) {
     // Stagger createdAt for deterministic sort-by-created ordering
     const baseTime = new Date('2026-01-01T00:00:00Z');
     baseTime.setMinutes(baseTime.getMinutes() + i * 10);
-    store.updateSession(s.id, { createdAt: baseTime.toISOString(), lastActive: baseTime.toISOString() });
+    // updateSession deliberately replaces lastActive with the wall clock.
+    Object.assign(store.getSession(s.id), { createdAt: baseTime.toISOString(), lastActive: baseTime.toISOString() });
     sessions.push(store.getSession(s.id));
   }
 
