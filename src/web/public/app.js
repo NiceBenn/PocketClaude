@@ -2420,18 +2420,24 @@ class CWMApp {
     const ws = this.state.workspaces.find(w => w.id === id);
     if (!ws) return;
 
-    const confirmed = await this.showConfirmModal({
-      title: 'Delete Project',
-      message: `Are you sure you want to delete <strong>${this.escapeHtml(ws.name)}</strong>? This will remove the project and unlink all its sessions.`,
-      confirmText: 'Delete',
-      confirmClass: 'btn-danger',
-    });
-
-    if (!confirmed) return;
-
     try {
-      await this.api('DELETE', `/api/workspaces/${id}`);
-      this.showToast('Project deleted', 'success');
+      const preview = await this.api('GET', '/api/workspaces/' + id + '/delete-preview');
+      const confirmed = await this.showConfirmModal({
+        title: 'Delete Project',
+        message: 'Delete <strong>' + this.escapeHtml(ws.name) + '</strong> and ' + preview.sessions +
+          ' session records? Project records and docs will be archived locally. Scheduled messages will be cancelled. Source files stay on disk.',
+        confirmText: preview.running.length ? 'Continue' : 'Delete',
+        confirmClass: 'btn-danger',
+      });
+      if (!confirmed) return;
+      if (preview.running.length && !await this.showConfirmModal({
+        title: 'Close running terminals?',
+        message: 'Deleting this project will stop work in: ' + preview.running.map(n => this.escapeHtml(n)).join(', '),
+        confirmText: 'Close terminals and delete',
+        confirmClass: 'btn-danger',
+      })) return;
+      await this.api('DELETE', '/api/workspaces/' + id, { confirmation: preview.confirmation });
+      this.showToast('Project archived and removed', 'success');
       if (this.state.activeWorkspace && this.state.activeWorkspace.id === id) {
         this.state.activeWorkspace = null;
       }

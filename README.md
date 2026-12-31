@@ -72,6 +72,12 @@ On startup, the console prints a clickable URL with a one-time token (e.g., `htt
 
 ---
 
+## Recover a deleted project
+
+Deleting a project saves its local records and Markdown docs under `~/.pocketclaude/deleted-projects/` (or `$CWM_DATA_DIR/deleted-projects/`). The confirmation lists active terminals before they are closed. Source files and the Git repository remain on disk.
+
+To restore a backup, run `node scripts/restore-project.js <archive-filename.json>` from the project directory with the same data directory. Use the filename alone. Existing records are never overwritten. Restored sessions are stopped and scheduled messages remain cancelled.
+
 ## Why
 
 I use Claude Code daily and had a growing list of pet peeves. Can't name sessions, so `/resume` is just picking from a list of IDs. No shift+enter for multiline. If you have a few sessions going at once, the terminal window juggling gets old fast. PC restarts and you have to reopen everything from scratch. No idea what you're spending.

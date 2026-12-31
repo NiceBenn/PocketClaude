@@ -660,6 +660,11 @@ class TerminalPane {
       this.connected = false;
       this._log('WebSocket CLOSED code=' + event.code + ' reason=' + (event.reason || 'none'));
 
+      if (event.code === 1000 && event.reason === 'Project deleted') {
+        this.onFatalError?.(this.sessionId);
+        return;
+      }
+
       // Code 1011 = server error (PTY spawn failed). Don't retry - it won't fix itself.
       if (event.code === 1011) {
         const reason = event.reason || 'PTY session failed to spawn';

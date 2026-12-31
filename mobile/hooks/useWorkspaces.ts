@@ -110,8 +110,10 @@ export function useDeleteWorkspace() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: string) => client!.deleteWorkspace(id),
+    mutationFn: ({ id, confirmation }: { id: string; confirmation?: string }) =>
+      client!.deleteWorkspace(id, confirmation),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['sessions'] });
       queryClient.invalidateQueries({ queryKey: ['workspaces'] });
       queryClient.invalidateQueries({ queryKey: ['groups'] });
     },

@@ -24,6 +24,7 @@ const { setupPairing, detectAllUrls } = require('./pairing');
 const { setupPushRoutes, setupPushListeners } = require('./push');
 const { setupDeviceRoutes } = require('./device-manager');
 const { getStore } = require('../state/store');
+const { deleteWorkspace, deletionPreview } = require('../core/workspace-manager');
 const { launchSession, stopSession, restartSession } = require('../core/session-manager');
 const { backupFrontend, restoreFrontend, getBackupStatus } = require('./backup');
 const td = require('../core/td-adapter');
@@ -621,18 +622,19 @@ app.put('/api/workspaces/:id', requireAuth, (req, res) => {
   return res.json({ workspace });
 });
 
-/**
- * DELETE /api/workspaces/:id
- */
+app.get('/api/workspaces/:id/delete-preview', requireAuth, (req, res) => {
+  if (!getStore().getWorkspace(req.params.id)) return res.status(404).json({ error: 'Workspace not found.' });
+  res.json(deletionPreview(req.params.id, _ptyManager));
+});
+
 app.delete('/api/workspaces/:id', requireAuth, (req, res) => {
-  const store = getStore();
-  const deleted = store.deleteWorkspace(req.params.id);
-
-  if (!deleted) {
-    return res.status(404).json({ error: 'Workspace not found.' });
+  try {
+    const deleted = deleteWorkspace(req.params.id, req.body?.confirmation, _ptyManager);
+    if (!deleted) return res.status(404).json({ error: 'Workspace not found.' });
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(err.status || 500).json({ error: err.message });
   }
-
-  return res.json({ success: true });
 });
 
 /**

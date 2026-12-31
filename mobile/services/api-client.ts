@@ -388,8 +388,13 @@ export class PocketClaudeAPIClient {
    * @param id - Workspace ID
    * @returns Success indicator
    */
-  async deleteWorkspace(id: string): Promise<{ success: boolean }> {
-    return this._fetch(`/api/workspaces/${id}`, { method: 'DELETE' });
+  async deleteWorkspace(id: string, confirmation?: string): Promise<{ success: boolean }> {
+    const body = confirmation ? JSON.stringify({ confirmation }) : undefined;
+    return this._fetch(`/api/workspaces/${id}`, { method: 'DELETE', body });
+  }
+
+  async deletionPreview(id: string): Promise<{ sessions: number; running: string[]; confirmation: string | null }> {
+    return this._fetch('/api/workspaces/' + id + '/delete-preview');
   }
 
   /**

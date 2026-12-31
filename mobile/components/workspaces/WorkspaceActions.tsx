@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+import { useAPIClient } from '@/hooks/useAPIClient';
 import { useTheme } from '@/hooks/useTheme';
 import { fonts } from '@/theme/fonts';
 import { ActionSheet } from '@/components/ui/ActionSheet';
@@ -146,28 +147,36 @@ export function WorkspaceActions({
    * Handle workspace deletion with native confirmation dialog.
    * Shows Alert for confirmation, calls delete mutation on confirm.
    */
-  const handleDelete = useCallback(() => {
-    Alert.alert(
-      'Delete Workspace',
-      `Are you sure you want to delete "${workspace.name}"? This cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteMutation.mutateAsync(workspace.id);
-              onToast?.('Workspace deleted', 'success');
-              onClose();
-            } catch {
-              onToast?.('Failed to delete workspace', 'error');
-            }
+  const client = useAPIClient();
+  const handleDelete = useCallback(async () => {
+    if (!client) return;
+    const remove = async (confirmation?: string) => {
+      try {
+        await deleteMutation.mutateAsync({ id: workspace.id, confirmation });
+        onToast?.('Project archived and removed', 'success');
+        onClose();
+      } catch {
+        onToast?.('Could not remove project. Check running sessions and retry.', 'error');
+      }
+    };
+    try {
+      const preview = await client.deletionPreview(workspace.id);
+      const cancel = { text: 'Cancel', style: 'cancel' as const };
+      Alert.alert('Delete Workspace', 'Remove ' + workspace.name + ' and ' + preview.sessions +
+        ' session records? A local backup will include project docs. Scheduled messages will be cancelled.',
+        [cancel, {
+          text: preview.running.length ? 'Continue' : 'Delete', style: 'destructive',
+          onPress: () => {
+            if (!preview.confirmation) return remove();
+            Alert.alert('Close running terminals?', preview.running.join(', '), [cancel, {
+              text: 'Close and delete', style: 'destructive', onPress: () => remove(preview.confirmation!),
+            }]);
           },
-        },
-      ]
-    );
-  }, [workspace, deleteMutation, onToast, onClose]);
+        }]);
+    } catch {
+      onToast?.('Could not check running sessions', 'error');
+    }
+  }, [client, workspace, deleteMutation, onToast, onClose]);
 
   /** Color swatch grid container style */
   const swatchGridStyle = useMemo<ViewStyle>(

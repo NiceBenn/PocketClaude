@@ -264,6 +264,7 @@ class Scheduler {
   }
 
   _fire(s) {
+    this.store?.checkDiskSync?.();
     if (typeof this.store?.getSession === 'function' && !this.store.getSession(s.sessionId)) {
       this._handleSessionDeleted(s.sessionId);
       return;

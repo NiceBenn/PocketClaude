@@ -127,6 +127,7 @@ class Store extends EventEmitter {
     this._state = null;
     this._dirty = false;
     this._saveTimer = null;
+    this._saveGeneration = 0;
     this._lastDiskMtimeMs = 0; // Track last known mtime for cross-process sync
     // Shape-drift detector: track the workspace count we last saw on disk so we
     // can refuse saves that 10x it (a near-certain sign of test pollution or
@@ -437,6 +438,7 @@ class Store extends EventEmitter {
    * Verifies written data after rename to detect zero-fill corruption.
    */
   save() {
+    this._saveGeneration++;
     // Shape-drift detector runs BEFORE we touch disk so a polluted in-memory
     // state can't overwrite a good file. Bypass with CWM_LARGE_STATE_OK=1.
     const drift = this._checkShapeDrift();
@@ -499,6 +501,7 @@ class Store extends EventEmitter {
       this._recordDiskMtime();
       this._recordWorkspaceBaseline();
       this._dirty = false;
+      return true;
     } catch (err) {
       this.emit('error', { type: 'save_failed', error: err.message });
     }
@@ -693,8 +696,9 @@ class Store extends EventEmitter {
       return;
     }
     try {
+      const generation = ++this._saveGeneration;
       const json = JSON.stringify(this._state, null, 2);
-      const tmpFile = STATE_FILE + '.' + process.pid + '.tmp';
+      const tmpFile = STATE_FILE + '.' + process.pid + '.' + generation + '.tmp';
 
       // Backup current file if it exists and is valid
       if (fs.existsSync(STATE_FILE) && this._isFileValid(STATE_FILE)) {
@@ -719,7 +723,12 @@ class Store extends EventEmitter {
         return;
       }
 
-      await fs.promises.rename(tmpFile, STATE_FILE);
+      // An intervening synchronous deletion or newer save supersedes this snapshot.
+      if (generation !== this._saveGeneration) {
+        await fs.promises.rm(tmpFile, { force: true });
+        return;
+      }
+      fs.renameSync(tmpFile, STATE_FILE);
       this._recordDiskMtime();
       this._recordWorkspaceBaseline();
       this._dirty = false;
@@ -886,23 +895,63 @@ class Store extends EventEmitter {
     return ws;
   }
 
-  deleteWorkspace(id) {
-    const ws = this._state.workspaces[id];
+  deleteWorkspace(id, beforeRemove) {
+    const ws = this.getWorkspace(id);
     if (!ws) return false;
-    // Remove associated sessions
-    for (const sid of ws.sessions) {
-      delete this._state.sessions[sid];
+    const sessions = this.getWorkspaceSessions(id);
+    if (!beforeRemove && sessions.some(s => s.status === 'running' || s.pid)) {
+      throw new Error('Confirm closing running terminals before deleting this project.');
     }
-    delete this._state.workspaces[id];
-    if (this._state.activeWorkspace === id) {
-      const remaining = Object.keys(this._state.workspaces);
-      this._state.activeWorkspace = remaining.length > 0 ? remaining[0] : null;
+
+    // Archive only this project. No global settings, paired devices or scheduled commands.
+    const directory = path.join(STATE_DIR, 'deleted-projects');
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const docsPath = docsManager.getDocsPath(id);
+    const archive = {
+      workspace: ws, sessions, deletedAt: new Date().toISOString(),
+      docs: fs.existsSync(docsPath) ? fs.readFileSync(docsPath, 'utf8') : null,
+      groupIds: Object.values(this._state.workspaceGroups || {}).filter(g => g.workspaceIds.includes(id)).map(g => g.id),
+    };
+    const filename = id + '-' + Date.now() + '.json';
+    fs.writeFileSync(path.join(directory, filename), JSON.stringify(archive, null, 2), { flag: 'wx', mode: 0o600 });
+    if (beforeRemove) beforeRemove();
+
+    const previous = this._state;
+    const state = this._state = structuredClone(previous);
+    for (const sid of ws.sessions) delete state.sessions[sid];
+    delete state.workspaces[id];
+    if (state.activeWorkspace === id) state.activeWorkspace = Object.keys(state.workspaces)[0] || null;
+    state.workspaceOrder = (state.workspaceOrder || []).filter(key => key !== id);
+    state.recentSessions = (state.recentSessions || []).filter(key => !ws.sessions.includes(key));
+    for (const group of Object.values(state.workspaceGroups || {})) {
+      group.workspaceIds = group.workspaceIds.filter(key => key !== id);
     }
-    // Clean up workspace documentation file
+    if (!this.save()) {
+      this._state = previous;
+      throw new Error('Project deletion could not be saved.');
+    }
     docsManager.deleteDocs(id);
-    this.save(); // Immediate save - workspace deletion is critical
-    this.emit('workspace:deleted', { id });
+    for (const sid of ws.sessions) this.emit('session:deleted', { id: sid });
+    this.emit('workspace:deleted', { id, archive: filename });
     return true;
+  }
+
+  restoreWorkspace(filename) {
+    if (!/^[a-zA-Z0-9_-]+\.json$/.test(filename)) throw new Error('Expected an archive filename.');
+    const archive = JSON.parse(fs.readFileSync(path.join(STATE_DIR, 'deleted-projects', filename), 'utf8'));
+    const { workspace, sessions, docs, groupIds } = archive;
+    const id = workspace.id;
+    if (this.getWorkspace(id) || sessions.some(s => this.getSession(s.id)) || fs.existsSync(docsManager.getDocsPath(id))) {
+      throw new Error('A project, document or session with this ID already exists.');
+    }
+    if (docs !== null) docsManager.writeDocs(id, docs);
+    this._state.workspaces[id] = workspace;
+    for (const s of sessions) this._state.sessions[s.id] = { ...s, status: 'stopped', pid: null };
+    for (const gid of groupIds) this._state.workspaceGroups[gid]?.workspaceIds.push(id);
+    if (!this._state.activeWorkspace) this._state.activeWorkspace = id;
+    if (!this.save()) throw new Error('Project restore could not be saved.');
+    this.emit('workspace:created', workspace);
+    return workspace;
   }
 
   setActiveWorkspace(id) {

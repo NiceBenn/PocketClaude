@@ -24,6 +24,7 @@ const sessionDetail = require('./session-detail');
 const notificationBar = require('./notification-bar');
 const dialogs = require('./dialogs');
 const { launchSession, stopSession } = require('../core/session-manager');
+const { deletionPreview, deleteWorkspace } = require('../core/workspace-manager');
 
 /**
  * Create the full application UI
@@ -113,17 +114,26 @@ function createApp(store, notifications = []) {
   wsPanel.events.on('delete', (wsId) => {
     const ws = store.getWorkspace(wsId);
     if (!ws) return;
-    dialogs.confirmDialog(screen, `Delete workspace "${ws.name}" and all its sessions?`, (yes) => {
-      if (yes) {
-        store.deleteWorkspace(wsId);
+    const preview = deletionPreview(wsId);
+    const remove = () => {
+      try {
+        deleteWorkspace(wsId, preview.confirmation);
         selectedSessionId = null;
-        notificationBar.push(notifBar, {
-          level: 'warning',
-          message: `Workspace "${ws.name}" deleted`,
-        });
+        notificationBar.push(notifBar, { level: 'warning', message: 'Project archived and removed' });
         refresh();
+      } catch (err) {
+        notificationBar.push(notifBar, { level: 'error', message: err.message });
       }
       wsPanel.widget.focus();
+    };
+    dialogs.confirmDialog(screen, 'Archive docs and remove ' + ws.name + ' and ' + preview.sessions +
+      ' sessions? Scheduled messages will be cancelled.', yes => {
+      if (!yes) return wsPanel.widget.focus();
+      if (!preview.running.length) return remove();
+      dialogs.confirmDialog(screen, 'Stop these terminals and delete? ' + preview.running.join(', '), close => {
+        if (close) remove();
+        else wsPanel.widget.focus();
+      });
     });
   });
 

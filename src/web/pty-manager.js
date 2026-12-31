@@ -927,14 +927,19 @@ class PtySessionManager {
    * @param {string} sessionId
    * @returns {boolean} True if session existed and was killed
    */
-  killSession(sessionId) {
+  killSession(sessionId, reason = 'Session terminated') {
     const session = this.sessions.get(sessionId);
     if (!session) return false;
+
+    if (session.alive) {
+      try { session.pty.kill(); } catch { return false; }
+      session.alive = false;
+    }
 
     // Close all WebSocket clients
     for (const ws of session.clients) {
       try {
-        ws.close(1000, 'Session terminated');
+        ws.close(1000, reason);
       } catch (_) {}
     }
     session.clients.clear();
@@ -949,14 +954,6 @@ class PtySessionManager {
     if (typeof session._cancelWatch === 'function') {
       try { session._cancelWatch(); } catch (_) {}
       session._cancelWatch = null;
-    }
-
-    // Kill the PTY process
-    if (session.alive) {
-      try {
-        session.pty.kill();
-      } catch (_) {}
-      session.alive = false;
     }
 
     // Remove from map

@@ -46,28 +46,41 @@ function switchWorkspace(id) {
   return store.setActiveWorkspace(id);
 }
 
-/**
- * Delete a workspace. Stops all running sessions in it first.
- * @param {string} id - Workspace ID to delete
- * @returns {boolean} True if deletion succeeded
- */
-function deleteWorkspace(id) {
-  const store = getStore();
-  const workspace = store.getWorkspace(id);
-
-  if (!workspace) {
-    throw new Error(`Workspace ${id} not found`);
-  }
-
-  // Stop all sessions in this workspace before deleting
-  const sessions = store.getWorkspaceSessions(id);
+// Capture terminal identities so a stale confirmation cannot close a new session.
+function deletionPreview(id, ptyManager) {
+  const running = [];
+  const identities = [];
+  const sessions = getStore().getWorkspaceSessions(id);
   for (const session of sessions) {
-    if (session.status === 'running') {
-      stopSession(session.id);
-    }
+    const live = ptyManager?.getSession(session.id);
+    if (!live?.alive && session.status !== 'running' && !session.pid) continue;
+    running.push(session.name || session.id);
+    identities.push([session.id, live?.pid || session.pid, live?.createdAt]);
   }
+  return {
+    running, sessions: sessions.length,
+    confirmation: running.length ? JSON.stringify(identities) : null,
+  };
+}
 
-  return store.deleteWorkspace(id);
+function deleteWorkspace(id, confirmation, ptyManager) {
+  const store = getStore();
+  if (!store.getWorkspace(id)) return false;
+  const preview = deletionPreview(id, ptyManager);
+  if (preview.confirmation && preview.confirmation !== confirmation) {
+    throw Object.assign(new Error('Running terminals changed. Confirm project deletion again.'), { status: 409 });
+  }
+  return store.deleteWorkspace(id, () => {
+    for (const session of store.getWorkspaceSessions(id)) {
+      const live = ptyManager?.getSession(session.id);
+      if (live?.alive) {
+        if (!ptyManager.killSession(session.id, 'Project deleted')) throw new Error('Failed to close ' + session.name);
+      } else if (session.status === 'running' || session.pid) {
+        const stopped = stopSession(session.id);
+        if (!stopped.success) throw new Error(stopped.error);
+      }
+    }
+  });
 }
 
 /**
@@ -142,6 +155,7 @@ module.exports = {
   createWorkspace,
   switchWorkspace,
   deleteWorkspace,
+  deletionPreview,
   addSessionToWorkspace,
   getWorkspaceStats,
 };
