@@ -1,7 +1,6 @@
 <p align="center">
-  <img src="docs/images/logo-animated.svg" alt="PocketClaude" width="250">
+  <img src="docs/images/pocketclaude.png" alt="PocketClaude — Claude Code and Codex, side by side" width="100%">
 </p>
-<h1 align="center">PocketClaude</h1>
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=flat-square" alt="License: AGPL-3.0"></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node.js-20%2B-green.svg?style=flat-square" alt="Node.js 20+"></a>
