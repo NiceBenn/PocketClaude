@@ -1,4 +1,4 @@
-const CACHE = 'pocketclaude-static-v2';
+const CACHE = 'pocketclaude-static-v3';
 
 const STATIC = [
   '/favicon.svg',

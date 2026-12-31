@@ -8428,10 +8428,9 @@ class CWMApp {
       // Rebind confirm - disable button immediately to prevent double-click
       const confirmHandler = () => {
         this.els.modalConfirmBtn.disabled = true;
-        this.els.modalConfirmBtn.removeEventListener('click', confirmHandler);
         this.closeModal(true);
       };
-      this.els.modalConfirmBtn.addEventListener('click', confirmHandler);
+      this.els.modalConfirmBtn.onclick = confirmHandler;
 
       this.els.modalOverlay.hidden = false;
     });
@@ -8630,7 +8629,6 @@ class CWMApp {
       // Confirm handler - disable button immediately to prevent double-click
       const confirmHandler = () => {
         this.els.modalConfirmBtn.disabled = true;
-        this.els.modalConfirmBtn.removeEventListener('click', confirmHandler);
         const result = {};
         fields.forEach(f => {
           if (f.type === 'color') {
@@ -8653,13 +8651,12 @@ class CWMApp {
             const el = document.getElementById(`modal-field-${f.key}`);
             if (el && el.focus) el.focus();
             this.els.modalConfirmBtn.disabled = false;
-            this.els.modalConfirmBtn.addEventListener('click', confirmHandler);
             return;
           }
         }
         this.closeModal(result);
       };
-      this.els.modalConfirmBtn.addEventListener('click', confirmHandler);
+      this.els.modalConfirmBtn.onclick = confirmHandler;
 
       this.els.modalOverlay.hidden = false;
 
@@ -8715,6 +8712,7 @@ class CWMApp {
   }
 
   closeModal(result) {
+    this.els.modalConfirmBtn.onclick = null;
     this._modalOpen = false;
     this.els.modalOverlay.hidden = true;
 
@@ -10339,6 +10337,7 @@ class CWMApp {
       proj: projList ? projList.scrollTop : 0,
     };
 
+    this._checkedSavedProvider = true;
     this.state.activeProviderTab = id;
     try { localStorage.setItem('cwm_activeProviderTab', id); } catch (_) {}
 
@@ -10647,6 +10646,16 @@ class CWMApp {
     if (!list) return;
 
     let projects = this.state.projects;
+    // A saved provider filter may no longer have projects on this machine.
+    // Reset it once at startup. A deliberate tab selection remains in effect.
+    if (projects.length && !this._checkedSavedProvider) {
+      this._checkedSavedProvider = true;
+      const saved = this.state.activeProviderTab;
+      if (saved && saved !== 'all' && !projects.some(p => p.provider === saved)) {
+        this.setActiveProviderTab('all');
+        return;
+      }
+    }
     if (projects.length === 0) {
       list.innerHTML = '<div style="padding: 12px; text-align: center; font-size: 12px; color: var(--overlay0);">No projects found</div>';
       return;
@@ -10683,7 +10692,7 @@ class CWMApp {
 
     if (projects.length === 0) {
       list.innerHTML = '<div style="padding: 12px; text-align: center; font-size: 12px; color: var(--overlay0);">' +
-        (query ? 'No matching projects' : 'All projects hidden') + '</div>';
+        (query ? 'No matching projects' : activeTab !== 'all' ? 'No projects for this provider' : 'All projects hidden') + '</div>';
       return;
     }
 
@@ -15920,7 +15929,8 @@ class CWMApp {
     if (!window.__cwmCostsLoaded) {
       this._costsScript ||= new Promise((resolve, reject) => {
         const s = document.createElement('script');
-        s.src = 'app-costs.js';
+        const version = document.querySelector('script[src^="app.js"]')?.src;
+        s.src = 'app-costs.js' + (version ? new URL(version).search : '');
         s.onload = resolve;
         s.onerror = reject;
         document.head.appendChild(s);

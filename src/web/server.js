@@ -223,9 +223,10 @@ const app = express();
 // ─── Core Middleware ────────────────────────────────────────
 
 app.use(require('compression')());
-// Escaped JSON can take up to six bytes per byte of editor text.
-app.post('/api/files/save', express.json({ limit: '31mb' }));
-app.use(express.json());
+// Files have their own authenticated body limit. Keep the default for other routes.
+const parseJSON = express.json();
+app.use((req, res, next) => req.method === 'POST' && req.path === '/api/files/save'
+  ? next() : parseJSON(req, res, next));
 app.use(express.urlencoded({ extended: false }));
 
 // API Version header on every response (ERRR-03)
@@ -332,7 +333,7 @@ app.use((req, res, next) => {
 const _staticVersion = (() => {
   const h = require('crypto').createHash('sha1');
   const fsSync = require('fs');
-  for (const f of ['app.js', 'terminal.js', 'styles.css', 'styles-mobile.css']) {
+  for (const f of ['app.js', 'app-costs.js', 'terminal.js', 'schedules.js', 'styles.css', 'styles-mobile.css']) {
     try { h.update(fsSync.readFileSync(path.join(__dirname, 'public', f))); } catch (_) {}
   }
   return h.digest('hex').slice(0, 8);
@@ -7147,7 +7148,8 @@ app.get('/api/files/content', requireAuth, async (req, res) => {
  * Body: { workspaceId, file, content, version }
  * Atomically saves file content (write temp → rename).
  */
-app.post('/api/files/save', requireAuth, async (req, res) => {
+// Escaped JSON can take up to six bytes per byte of editor text.
+app.post('/api/files/save', requireAuth, express.json({ limit: '31mb' }), async (req, res) => {
   try {
     const { workspaceId, file, content, version } = req.body || {};
     if (!workspaceId) return res.status(400).json({ error: 'workspaceId required' });

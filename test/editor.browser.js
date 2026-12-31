@@ -25,10 +25,13 @@ test('editor keeps changes typed during a save and ignores shortcuts from other 
     if (u === url + '/api/version') return r.fulfill({ json: {} });
     return u.startsWith(url + '/') ? r.continue() : r.abort();
   });
+  await p.addInitScript(() => localStorage.setItem('cwm_activeProviderTab', 'removed-provider'));
   await p.goto(url);
   await p.fill('#login-password', process.env.CWM_PASSWORD);
   await p.click('#login-btn');
   await p.waitForFunction(() => !document.querySelector('#app').hidden && !document.querySelector('#login-btn').disabled);
+  assert(await p.locator('#sidebar-provider-tabs button[data-provider="all"]').isVisible());
+  assert.equal(await p.evaluate(() => window.cwm.state.activeProviderTab), 'all');
   await p.evaluate(id => window.cwm.selectWorkspace(id), workspaceId);
   await p.click('button[data-mode=tasks]');
   await p.click('button[data-tasks-tab=files]');
@@ -92,4 +95,25 @@ test('editor keeps changes typed during a save and ignores shortcuts from other 
   const messages = await p.locator('.toast').allTextContents();
   assert(messages.some(message => message.includes('Session not found')), JSON.stringify(messages));
   assert(!messages.some(message => message.includes('Session started')));
+  assert.match(await p.locator('#costs-body').textContent(), /By Project/);
+
+  // A running session requires a separate confirmation. Cancelling has no side effects.
+  const sample = store.createSession({ name: 'In progress', workspaceId: other.id });
+  store.updateSessionStatus(sample.id, 'running', null);
+  const requestDelete = () => p.evaluate(id => { window.cwm.deleteWorkspace(id); }, other.id);
+  await requestDelete();
+  await p.click('#modal-confirm-btn');
+  await p.waitForSelector('#modal-title:text("Close running terminals?")');
+  assert.match(await p.locator('#modal-body').textContent(), /In progress/);
+  await p.click('#modal-cancel-btn');
+  assert(store.getWorkspace(other.id));
+  assert(!fs.existsSync(path.join(dir, 'deleted-projects')));
+  await requestDelete();
+  await p.click('#modal-confirm-btn');
+  await p.waitForSelector('#modal-title:text("Close running terminals?")');
+  const deleted = p.waitForResponse(r => r.request().method() === 'DELETE' && r.url().endsWith(other.id));
+  await p.click('#modal-confirm-btn');
+  assert.equal((await deleted).status(), 200);
+  assert.equal(store.getWorkspace(other.id), null);
+  assert.equal(fs.readdirSync(path.join(dir, 'deleted-projects')).length, 1);
 });

@@ -160,7 +160,7 @@ function startChild() {
 
   child = spawn(process.execPath, ['--max-old-space-size=4096', guiScript, ...guiArgs], {
     stdio: 'inherit',
-    env: { ...process.env, CWM_NO_OPEN: consecutiveRestarts > 0 ? '1' : '' },
+    env: { ...process.env, CWM_NO_OPEN: consecutiveRestarts > 0 ? '1' : (process.env.CWM_NO_OPEN || '') },
   });
 
   child.on('exit', (code, signal) => {

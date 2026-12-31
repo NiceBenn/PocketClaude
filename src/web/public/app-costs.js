@@ -180,26 +180,21 @@ renderCostsDashboard(data) {
     html += '<div class="costs-note" style="grid-column: 1 / -1; font-size: 12px; color: var(--text-tertiary); margin-bottom: 4px;">Codex cost tracking not yet supported; aggregates reflect Claude usage only.</div>';
   }
 
-  // By Model
-  html += '<div class="costs-breakdown-card"><h3 class="costs-breakdown-title">By Model</h3>';
-  if (byModel.length === 0) {
-    html += '<div class="costs-breakdown-empty">No model data</div>';
-  } else {
-    const maxModelPct = Math.max(...byModel.map(m => m.pct), 1);
-    byModel.forEach((m, i) => {
-      const barW = Math.max(2, (m.pct / maxModelPct) * 100);
-      html += `<div class="costs-breakdown-item">
-        <span class="costs-breakdown-label">${fmtModel(m.model)}</span>
-        <div class="costs-breakdown-bar-track">
-          <div class="costs-breakdown-bar" style="width:${barW}%;background:${barColors[i % barColors.length]}"></div>
-        </div>
-        <span class="costs-breakdown-value">${fmtCost(m.cost)}</span>
-      </div>`;
+  for (const [title, rows] of [['By Model', byModel], ['By Project', byWorkspace]]) {
+    html += '<div class="costs-breakdown-card"><h3 class="costs-breakdown-title">' + title + '</h3>';
+    if (!rows.length) html += '<div class="costs-breakdown-empty">No data for this period</div>';
+    const largest = rows[0]?.cost || 1;
+    rows.forEach((row, i) => {
+      const label = this.escapeHtml(row.model ? fmtModel(row.model) : row.name);
+      const width = Math.min(100, row.cost / largest * 100);
+      html += '<div class="costs-breakdown-item">' +
+        '<span class="costs-breakdown-label" title="' + label + '">' + label + '</span>' +
+        '<div class="costs-breakdown-bar-track"><div class="costs-breakdown-bar" style="width:' +
+        width + '%;background:' + barColors[i % barColors.length] + '"></div></div>' +
+        '<span class="costs-breakdown-value">' + fmtCost(row.cost) + '</span></div>';
     });
+    html += '</div>';
   }
-  html += '</div>';
-
-
   html += '</div>';
 
   // ── Session Cost Table ──
