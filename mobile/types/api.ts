@@ -138,19 +138,11 @@ export interface SessionLog {
  * Cost breakdown for a session, computed from JSONL usage data.
  */
 export interface SessionCost {
-  /** Total cost in USD */
-  totalCost: number;
-  /** Per-category token and cost breakdown */
-  breakdown: {
-    input: { tokens: number; cost: number };
-    output: { tokens: number; cost: number };
-    cacheWrite: { tokens: number; cost: number };
-    cacheRead: { tokens: number; cost: number };
-  };
-  /** Costs grouped by model name */
-  byModel: Record<string, { input: number; output: number; cost: number }>;
-  /** Total number of messages in the session */
-  messageCount: number;
+  supported?: boolean;
+  cost: { total: number } | null;
+  tokens: { input: number; output: number; cacheWrite: number; cacheRead: number } | null;
+  modelBreakdown?: Record<string, { cost: number }>;
+  messageCount?: number;
 }
 
 // ─── Workspaces ───────────────────────────────────────────
@@ -562,7 +554,7 @@ export type CostPeriod = 'day' | 'week' | 'month' | 'all';
 export interface CostDashboardResponse {
   /** Aggregate cost metrics for the selected period */
   summary: {
-    /** Total cost in USD across all time */
+    /** Total cost in CNY across all time */
     totalCost: number;
     /** Total tokens by category */
     totalTokens: {
@@ -573,20 +565,20 @@ export interface CostDashboardResponse {
     };
     /** Cost within the selected time period */
     periodCost: number;
-    /** Human-readable period label (e.g. "Last 7 days") */
-    periodLabel: string;
+    /** Human-readable period label (e.g. "This week") */
+    periodLabel?: string;
     /** Total message count in the period */
     messageCount: number;
-    /** Average cost per message in USD */
-    avgCostPerMessage: number;
-    /** Estimated savings from cache reads in USD */
+    /** Average cost per message in CNY */
+    avgCostPerMessage?: number | null;
+    /** Estimated savings from cache reads in CNY */
     cacheSavings: number;
   };
   /** Daily cost timeline for charting */
   timeline: Array<{
     /** Date string in YYYY-MM-DD format */
     date: string;
-    /** Cost for this day in USD */
+    /** Cost for this day in CNY */
     cost: number;
     /** Total tokens used this day */
     tokens: number;
@@ -597,7 +589,7 @@ export interface CostDashboardResponse {
   byModel: Array<{
     /** Model identifier string */
     model: string;
-    /** Total cost for this model in USD */
+    /** Total cost for this model in CNY */
     cost: number;
     /** Total tokens used by this model */
     tokens: number;
@@ -610,7 +602,7 @@ export interface CostDashboardResponse {
     id: string;
     /** Workspace display name */
     name: string;
-    /** Total cost for this workspace in USD */
+    /** Total cost for this workspace in CNY */
     cost: number;
     /** Number of sessions in this workspace */
     sessionCount: number;
@@ -627,7 +619,7 @@ export interface CostDashboardResponse {
     workspaceId: string;
     /** Workspace display name */
     workspaceName: string;
-    /** Total cost in USD */
+    /** Total cost in CNY */
     cost: number;
     /** Number of messages */
     messageCount: number;

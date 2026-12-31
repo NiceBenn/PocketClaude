@@ -9,6 +9,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { formatCost } from '@/utils/costs';
 import { useTheme } from '@/hooks/useTheme';
 import { SectionHeader, Badge } from '@/components/ui';
 import { fonts } from '@/theme/fonts';
@@ -24,7 +25,7 @@ interface WorkspaceBreakdownProps {
  * WorkspaceBreakdown - List of workspaces with cost and percentage bars.
  *
  * Each row displays the workspace name, a badge showing session count,
- * the cost in USD, and a proportional bar. Bar width is based on the
+ * the cost in CNY, and a proportional bar. Bar width is based on the
  * percentage field (0-100) from the server response.
  *
  * @param props - Workspace breakdown data from cost dashboard
@@ -60,7 +61,7 @@ export function WorkspaceBreakdown({ byWorkspace }: WorkspaceBreakdownProps) {
                   { color: colors.textSecondary, fontFamily: fonts.sans.medium },
                 ]}
               >
-                ${entry.cost.toFixed(2)}
+                {formatCost(entry.cost)}
               </Text>
             </View>
             <View style={[styles.barBackground, { backgroundColor: colors.surface1, borderRadius: radius.sm }]}>

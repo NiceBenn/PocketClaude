@@ -27,7 +27,7 @@ export type { CostPeriod } from '@/types/api';
  * ```ts
  * const { data, isLoading, refetch } = useCostDashboard('week');
  * if (data) {
- *   console.log(`Total cost: $${data.summary.totalCost}`);
+ *   console.log(`Total cost: ¥${data.summary.totalCost}`);
  * }
  * ```
  */

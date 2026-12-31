@@ -2,9 +2,9 @@
  * costs/index.tsx - Cost dashboard screen with analytics, charts, and breakdowns.
  *
  * Full cost analytics dashboard replacing the placeholder. Displays:
- * - SegmentedControl for period selection (Today, 7d, 30d, All)
+ * - SegmentedControl for period selection (Today, This week, This month, All)
  * - Summary cards (total cost, period cost, avg/message, cache savings)
- * - Victory Native line chart for daily cost timeline
+ * - SVG line chart for daily cost timeline
  * - Model breakdown with percentage bars
  * - Workspace breakdown with percentage bars
  * - Top 10 sessions ranked by cost
@@ -35,7 +35,7 @@ import { TopSessions } from '@/components/costs/TopSessions';
 import { fonts } from '@/theme/fonts';
 
 /** Segment labels displayed in the SegmentedControl */
-const PERIOD_LABELS = ['Today', '7d', '30d', 'All'];
+const PERIOD_LABELS = ['Today', 'This week', 'This month', 'All'];
 
 /** Mapping from segment index to CostPeriod API values */
 const PERIOD_VALUES: CostPeriod[] = ['day', 'week', 'month', 'all'];

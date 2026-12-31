@@ -27,6 +27,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useTheme } from '@/hooks/useTheme';
+import { formatCost } from '@/utils/costs';
 import { useSession, useSessions, useUpdateSession, useStartSession, useStopSession, useRestartSession } from '@/hooks/useSessions';
 import { useAPIClient } from '@/hooks/useAPIClient';
 import { useWorkspaces } from '@/hooks/useWorkspaces';
@@ -82,34 +83,20 @@ function formatDate(isoDate: string): string {
   });
 }
 
-/**
- * Format a cost value as a USD string.
- * @param cost - Cost in dollars
- * @returns Formatted cost (e.g. "$1.23")
- */
-function formatCost(cost: number): string {
-  return `$${cost.toFixed(2)}`;
-}
-
-/**
- * Compute token proportions for the TokenBar component.
- * @param breakdown - Cost breakdown from the server
- * @returns Proportions summing to approximately 1
- */
-function getTokenProportions(breakdown: SessionCost['breakdown']) {
+function getTokenProportions(breakdown: NonNullable<SessionCost['tokens']>) {
   const total =
-    breakdown.input.tokens +
-    breakdown.output.tokens +
-    breakdown.cacheRead.tokens +
-    breakdown.cacheWrite.tokens;
+    breakdown.input +
+    breakdown.output +
+    breakdown.cacheRead +
+    breakdown.cacheWrite;
 
   if (total === 0) return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
   return {
-    input: breakdown.input.tokens / total,
-    output: breakdown.output.tokens / total,
-    cacheRead: breakdown.cacheRead.tokens / total,
-    cacheWrite: breakdown.cacheWrite.tokens / total,
+    input: breakdown.input / total,
+    output: breakdown.output / total,
+    cacheRead: breakdown.cacheRead / total,
+    cacheWrite: breakdown.cacheWrite / total,
   };
 }
 
@@ -298,7 +285,7 @@ export default function SessionDetailScreen() {
 
   // Cost data
   const cost = costQuery.data;
-  const tokenProps = cost ? getTokenProportions(cost.breakdown) : null;
+  const tokenProps = cost?.tokens ? getTokenProportions(cost.tokens) : null;
 
   // Subagents data
   const subagents = subagentsQuery.data?.subagents ?? [];
@@ -465,7 +452,7 @@ export default function SessionDetailScreen() {
         <SectionHeader title="Cost" />
         {costQuery.isLoading ? (
           <Skeleton width="100%" height={80} />
-        ) : cost ? (
+        ) : cost?.cost ? (
           <View style={[styles.costCard, { backgroundColor: colors.surface0, borderRadius: radius.lg, padding: spacing.md }]}>
             <Text
               style={[
@@ -473,7 +460,7 @@ export default function SessionDetailScreen() {
                 { color: colors.textPrimary, fontFamily: fonts.sans.bold },
               ]}
             >
-              {formatCost(cost.totalCost)}
+              {formatCost(cost.cost.total)}
             </Text>
             <Text
               style={[
@@ -520,7 +507,7 @@ export default function SessionDetailScreen() {
               </View>
             ) : null}
             {/* Model breakdown */}
-            {Object.keys(cost.byModel).length > 0 ? (
+            {Object.keys(cost.modelBreakdown ?? {}).length > 0 ? (
               <View style={styles.modelBreakdown}>
                 <Text
                   style={[
@@ -530,7 +517,7 @@ export default function SessionDetailScreen() {
                 >
                   By Model
                 </Text>
-                {Object.entries(cost.byModel).map(([model, data]) => (
+                {Object.entries(cost.modelBreakdown ?? {}).map(([model, data]) => (
                   <View key={model} style={styles.modelRow}>
                     <Text
                       style={[
@@ -556,7 +543,7 @@ export default function SessionDetailScreen() {
           </View>
         ) : (
           <Text style={[styles.mutedText, { color: colors.textMuted, fontFamily: fonts.sans.regular }]}>
-            No cost data available
+            {cost?.supported === false ? 'Cost tracking is unavailable for this provider' : 'No cost data available'}
           </Text>
         )}
 

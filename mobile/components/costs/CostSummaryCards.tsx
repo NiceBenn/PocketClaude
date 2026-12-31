@@ -10,6 +10,7 @@ import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/hooks/useTheme';
+import { formatCost } from '@/utils/costs';
 import { fonts } from '@/theme/fonts';
 import type { CostDashboardResponse } from '@/types/api';
 
@@ -17,18 +18,6 @@ import type { CostDashboardResponse } from '@/types/api';
 interface CostSummaryCardsProps {
   /** Summary data from the cost dashboard response */
   summary: CostDashboardResponse['summary'];
-}
-
-/**
- * Format a USD cost value to a readable string.
- * Values under $0.01 show 4 decimals, otherwise 2 decimals.
- *
- * @param value - Cost in USD
- * @param decimals - Number of decimal places (default 2)
- * @returns Formatted string like "$1.23"
- */
-function formatCost(value: number, decimals = 2): string {
-  return `$${value.toFixed(decimals)}`;
 }
 
 /**
@@ -59,12 +48,14 @@ export function CostSummaryCards({ summary }: CostSummaryCardsProps) {
       value: formatCost(summary.totalCost),
     },
     {
-      label: summary.periodLabel,
+      label: summary.periodLabel || 'Period cost',
       value: formatCost(summary.periodCost),
     },
     {
       label: 'Avg / Message',
-      value: formatCost(summary.avgCostPerMessage, 4),
+      value: summary.messageCount
+        ? formatCost(summary.avgCostPerMessage ?? summary.periodCost / summary.messageCount, 4)
+        : '—',
     },
     {
       label: 'Cache Savings',

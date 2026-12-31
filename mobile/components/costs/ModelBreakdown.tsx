@@ -9,6 +9,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { formatCost } from '@/utils/costs';
 import { useTheme } from '@/hooks/useTheme';
 import { SectionHeader } from '@/components/ui';
 import { fonts } from '@/theme/fonts';
@@ -24,7 +25,7 @@ interface ModelBreakdownProps {
  * ModelBreakdown - List of models with cost and percentage bars.
  *
  * Each row displays the model name (truncated, mono font), the cost
- * in USD, and a proportional bar. The bar width is based on the
+ * in CNY, and a proportional bar. The bar width is based on the
  * percentage field (0-100) from the server response.
  *
  * @param props - Model breakdown data from cost dashboard
@@ -57,7 +58,7 @@ export function ModelBreakdown({ byModel }: ModelBreakdownProps) {
                   { color: colors.textSecondary, fontFamily: fonts.sans.medium },
                 ]}
               >
-                ${entry.cost.toFixed(2)}
+                {formatCost(entry.cost)}
               </Text>
             </View>
             <View style={[styles.barBackground, { backgroundColor: colors.surface1, borderRadius: radius.sm }]}>

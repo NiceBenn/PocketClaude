@@ -9,6 +9,7 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { formatCost } from '@/utils/costs';
 import { useTheme } from '@/hooks/useTheme';
 import { Card, Badge, Chip, SectionHeader } from '@/components/ui';
 import { fonts } from '@/theme/fonts';
@@ -74,7 +75,7 @@ export function TopSessions({ sessions }: TopSessionsProps) {
                   {session.workspaceName}
                 </Text>
               </View>
-              <Badge variant="info">{`$${session.cost.toFixed(2)}`}</Badge>
+              <Badge variant="info">{formatCost(session.cost)}</Badge>
             </View>
 
             <View style={styles.metaRow}>
