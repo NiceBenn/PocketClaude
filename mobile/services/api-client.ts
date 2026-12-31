@@ -591,7 +591,7 @@ export class PocketClaudeAPIClient {
    */
   async browse(
     dirPath: string
-  ): Promise<{ directories: string[]; files: string[] }> {
+  ): Promise<{ currentPath: string; parent: string | null; entries: { name: string; path: string }[] }> {
     return this._fetch(
       `/api/browse?path=${encodeURIComponent(dirPath)}`
     );
@@ -604,10 +604,9 @@ export class PocketClaudeAPIClient {
    * @param workspaceId - Workspace ID
    * @returns All doc sections
    */
-  async getWorkspaceDocs(
-    workspaceId: string
-  ): Promise<{ docs: WorkspaceDocs }> {
-    return this._fetch(`/api/workspaces/${workspaceId}/docs`);
+  async getWorkspaceDocs(workspaceId: string): Promise<WorkspaceDocs> {
+    const data = await this._fetch<WorkspaceDocs | { docs: WorkspaceDocs }>('/api/workspaces/' + workspaceId + '/docs');
+    return 'docs' in data ? data.docs : data;
   }
 
   /**
@@ -615,13 +614,13 @@ export class PocketClaudeAPIClient {
    * @param workspaceId - Workspace ID
    * @param section - Target section (notes, goals, tasks, roadmap, rules)
    * @param item - Item data (text, plus done/status for relevant sections)
-   * @returns Updated docs
+   * @returns Success indicator
    */
   async addDocItem(
     workspaceId: string,
     section: DocSection,
     item: Record<string, unknown>
-  ): Promise<{ docs: WorkspaceDocs }> {
+  ): Promise<{ success: boolean }> {
     return this._fetch(`/api/workspaces/${workspaceId}/docs/${section}`, {
       method: 'POST',
       body: JSON.stringify(item),
@@ -634,14 +633,14 @@ export class PocketClaudeAPIClient {
    * @param section - Target section
    * @param index - Item index within the section
    * @param item - Updated item data
-   * @returns Updated docs
+   * @returns Success indicator
    */
   async updateDocItem(
     workspaceId: string,
     section: DocSection,
     index: number,
     item: Record<string, unknown>
-  ): Promise<{ docs: WorkspaceDocs }> {
+  ): Promise<{ success: boolean }> {
     return this._fetch(
       `/api/workspaces/${workspaceId}/docs/${section}/${index}`,
       {
@@ -656,13 +655,13 @@ export class PocketClaudeAPIClient {
    * @param workspaceId - Workspace ID
    * @param section - Target section
    * @param index - Item index to delete
-   * @returns Updated docs
+   * @returns Success indicator
    */
   async deleteDocItem(
     workspaceId: string,
     section: DocSection,
     index: number
-  ): Promise<{ docs: WorkspaceDocs }> {
+  ): Promise<{ success: boolean }> {
     return this._fetch(
       `/api/workspaces/${workspaceId}/docs/${section}/${index}`,
       { method: 'DELETE' }

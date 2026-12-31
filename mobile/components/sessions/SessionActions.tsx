@@ -34,7 +34,6 @@ import {
 import { fonts } from '@/theme/fonts';
 import type { Session } from '@/types/api';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
 
 export interface SessionActionsProps {
   /** The session to operate on */
@@ -43,8 +42,7 @@ export interface SessionActionsProps {
   visible: boolean;
   /** Called when the sheet should close */
   onClose: () => void;
-  /** Optional callback for workspace picker navigation */
-  onNavigateToWorkspaces?: () => void;
+  onDeleted?: () => void;
 }
 
 /**
@@ -60,10 +58,9 @@ export function SessionActions({
   session,
   visible,
   onClose,
-  onNavigateToWorkspaces,
+  onDeleted,
 }: SessionActionsProps) {
   const { theme } = useTheme();
-  const router = useRouter();
   const client = useAPIClient();
   const queryClient = useQueryClient();
 
@@ -250,7 +247,7 @@ export function SessionActions({
             deleteMutation.mutate(session.id, {
               onSuccess: () => {
                 showToast('Session deleted', 'success');
-                router.back();
+                onDeleted?.();
               },
               onError: () => showToast('Failed to delete session', 'error'),
             });
@@ -258,7 +255,7 @@ export function SessionActions({
         },
       ]
     );
-  }, [session.id, session.name, deleteMutation, onClose, showToast, router]);
+  }, [session.id, session.name, deleteMutation, onClose, showToast, onDeleted]);
 
   // Build action list based on session status
   const actions = useMemo<ActionSheetAction[]>(() => {

@@ -51,11 +51,6 @@ export default function RecentSessionsScreen() {
   );
 
   /**
-   * No-op for long press (actions handled on detail screen).
-   */
-  const handleLongPress = useCallback((_id: string) => {}, []);
-
-  /**
    * Render a SessionCard for each recent session.
    * @param item - Session data
    */
@@ -64,11 +59,11 @@ export default function RecentSessionsScreen() {
       <SessionCard
         session={item}
         onPress={handlePress}
-        onLongPress={handleLongPress}
+        onLongPress={handlePress}
         showWorkspace
       />
     ),
-    [handlePress, handleLongPress]
+    [handlePress]
   );
 
   const keyExtractor = useCallback((item: Session) => item.id, []);

@@ -33,7 +33,7 @@ const EVENT_TO_QUERY_KEYS: Record<string, string[][]> = {
   'template:created':   [['templates']],
   'template:deleted':   [['templates']],
   'settings:updated':   [['settings']],
-  'docs:updated':       [['docs']],
+  'docs:updated':       [['workspace-docs']],
 };
 
 /**

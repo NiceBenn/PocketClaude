@@ -795,13 +795,28 @@ app.put('/api/workspaces/:id/docs/:section/:index', requireAuth, (req, res) => {
   if (!ws) return res.status(404).json({ error: 'Workspace not found.' });
 
   const { section, index } = req.params;
-  if (!['goals', 'tasks', 'roadmap'].includes(section)) {
-    return res.status(400).json({ error: 'Section must be "goals", "tasks", or "roadmap".' });
-  }
-  const idx = parseInt(index, 10);
+  const editable = ['notes', 'goals', 'tasks', 'roadmap', 'rules'];
+  if (!editable.includes(section)) return res.status(400).json({ error: 'Invalid doc section.' });
+  const idx = Number(index);
   if (isNaN(idx) || idx < 0) {
     return res.status(400).json({ error: 'Invalid index.' });
   }
+  // Mobile sends explicit edits. Bodyless web requests retain toggle/cycle behavior.
+  const changes = req.body || {};
+  if (Object.keys(changes).length) {
+    const { text, done, status } = changes;
+    if (!Number.isInteger(idx) || (text !== undefined && (typeof text !== 'string' || !text.trim() || /[\r\n]/.test(text))) ||
+        (done !== undefined && typeof done !== 'boolean') ||
+        (status !== undefined && !['planned', 'active', 'done'].includes(status))) {
+      return res.status(400).json({ error: 'Invalid document item.' });
+    }
+    if (!require('../state/docs-manager').editItem(ws.id, section, idx, changes)) {
+      return res.status(404).json({ error: 'Item not found at index.' });
+    }
+    store.emit('docs:updated', { workspaceId: ws.id, section });
+    return res.json({ success: true });
+  }
+  if (section === 'notes' || section === 'rules') return res.status(400).json({ error: 'An edit is required.' });
   if (section === 'roadmap') {
     const result = store.cycleWorkspaceRoadmapStatus(req.params.id, idx);
     if (!result) return res.status(404).json({ error: 'Item not found at index.' });
@@ -1406,7 +1421,7 @@ app.get('/api/sessions', requireAuth, (req, res) => {
  * Body: { name, workspaceId, workingDir?, topic?, command?, resumeSessionId? }
  */
 app.post('/api/sessions', requireAuth, (req, res) => {
-  const { name, workspaceId, workingDir, topic, command, resumeSessionId, provider } = req.body || {};
+  const { name, workspaceId, workingDir, topic, command, resumeSessionId, provider, model, initialPrompt } = req.body || {};
 
   if (!name || typeof name !== 'string' || name.trim().length === 0) {
     return res.status(400).json({ error: 'Session name is required.' });
@@ -1428,6 +1443,8 @@ app.post('/api/sessions', requireAuth, (req, res) => {
   if (workingDir && !safeDir) {
     return res.status(400).json({ error: 'Invalid working directory path.' });
   }
+  if (model && !sanitizeModel(model)) return res.status(400).json({ error: 'Invalid model.' });
+  if (initialPrompt && typeof initialPrompt !== 'string') return res.status(400).json({ error: 'Invalid initial prompt.' });
   const safeResumeId = resumeSessionId ? sanitizeSessionId(resumeSessionId) : null;
   if (resumeSessionId && !safeResumeId) {
     return res.status(400).json({ error: 'Invalid resume session ID.' });
@@ -1440,7 +1457,7 @@ app.post('/api/sessions', requireAuth, (req, res) => {
   // the wrong CLI against a non-matching session UUID, producing
   // confusing errors. Validation regex matches the registry's allowed
   // id shape.
-  let safeProvider = null;
+  let safeProvider = registry.getProvider(safeCommand)?.id || null;
   if (provider !== undefined && provider !== null) {
     if (typeof provider !== 'string' || !/^[a-z][a-z0-9_-]{0,32}$/.test(provider)) {
       return res.status(400).json({ error: 'Invalid provider id.' });
@@ -1456,19 +1473,13 @@ app.post('/api/sessions', requireAuth, (req, res) => {
     topic: topic || '',
     command: command ? safeCommand : (registry.getProvider(safeProvider)?.cliBinary || safeCommand),
     resumeSessionId: safeResumeId,
+    initialPrompt: initialPrompt || null,
+    model: model ? sanitizeModel(model) : null,
+    provider: safeProvider,
   });
 
   if (!session) {
     return res.status(404).json({ error: 'Workspace not found. Cannot create session.' });
-  }
-
-  // Apply provider tag through updateSession so the session is persisted
-  // with the correct provider. The two-step (create then update) keeps
-  // createSession's signature stable; a future schema bump can fold the
-  // field into the constructor.
-  if (safeProvider) {
-    store.updateSession(session.id, { provider: safeProvider });
-    session.provider = safeProvider;
   }
 
   return res.status(201).json({ session });

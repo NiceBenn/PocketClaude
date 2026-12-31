@@ -72,7 +72,7 @@ export default function DocsScreen() {
     isLoading: docsLoading,
     refetch: refetchDocs,
   } = useWorkspaceDocs(workspaceId);
-  const docs = docsData?.docs;
+  const docs = docsData;
 
   // Features data
   const {

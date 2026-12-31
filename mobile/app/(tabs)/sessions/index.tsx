@@ -29,9 +29,12 @@ import {
   Skeleton,
   EmptyState,
   Badge,
-  ActionSheet,
-  type ActionSheetAction,
+  Button,
 } from '@/components/ui';
+import { SessionActions } from '@/components/sessions/SessionActions';
+import { NewSessionModal } from '@/components/sessions/NewSessionModal';
+import { NewWorkspaceModal } from '@/components/workspaces/NewWorkspaceModal';
+import { showToast } from '@/hooks/useToast';
 import { SessionCard } from '@/components/sessions/SessionCard';
 import type { Session, Workspace } from '@/types/api';
 
@@ -97,6 +100,7 @@ export default function SessionsScreen() {
   const sortOrder = useUIStore((s) => s.sessionSortOrder);
 
   // Action sheet state
+  const [creating, setCreating] = useState(false);
   const [actionSheetVisible, setActionSheetVisible] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
 
@@ -152,31 +156,8 @@ export default function SessionsScreen() {
     setActionSheetVisible(true);
   }, []);
 
-  // Action sheet actions (wired as stubs, actual mutations in Plan 02)
-  const actionSheetActions = useMemo<ActionSheetAction[]>(() => {
-    const selected = sessions.find((s) => s.id === selectedSessionId);
-    if (!selected) return [];
-
-    const actions: ActionSheetAction[] = [];
-
-    if (selected.status === 'stopped' || selected.status === 'error') {
-      actions.push({ label: 'Start', onPress: () => {} });
-    }
-    if (selected.status === 'running') {
-      actions.push({ label: 'Stop', onPress: () => {} });
-      actions.push({ label: 'Restart', onPress: () => {} });
-    }
-
-    actions.push({ label: 'Rename', onPress: () => {} });
-    actions.push({ label: 'Move to Workspace', onPress: () => {} });
-    actions.push({
-      label: 'Delete',
-      destructive: true,
-      onPress: () => {},
-    });
-
-    return actions;
-  }, [selectedSessionId, sessions]);
+  const selected = sessions.find(s => s.id === selectedSessionId);
+  const createLabel = workspaces.length ? 'Create Session' : 'Create Workspace';
 
   // Render item for FlashList
   const renderItem = useCallback(
@@ -273,6 +254,9 @@ export default function SessionsScreen() {
         {runningCount > 0 ? (
           <Badge variant="success">{`${runningCount} running`}</Badge>
         ) : null}
+        {sortedSessions.length > 0 && (
+          <Button size="sm" variant="ghost" onPress={() => setCreating(true)}>{createLabel}</Button>
+        )}
       </View>
 
       {/* Workspace filter chips */}
@@ -316,8 +300,8 @@ export default function SessionsScreen() {
               : 'Create your first session to get started.'
           }
           action={{
-            label: 'Create Session',
-            onPress: () => {},
+            label: createLabel,
+            onPress: () => setCreating(true),
           }}
         />
       ) : (
@@ -331,12 +315,18 @@ export default function SessionsScreen() {
         />
       )}
 
-      {/* Action sheet for long-press */}
-      <ActionSheet
-        visible={actionSheetVisible}
-        onClose={() => setActionSheetVisible(false)}
-        actions={actionSheetActions}
-      />
+      {selected && (
+        <SessionActions
+          session={selected}
+          visible={actionSheetVisible}
+          onClose={() => setActionSheetVisible(false)}
+        />
+      )}
+      {creating && (workspaces.length ? (
+        <NewSessionModal visible defaultWorkspaceId={selectedFilter ?? undefined} onClose={() => setCreating(false)} />
+      ) : (
+        <NewWorkspaceModal visible onClose={() => setCreating(false)} onToast={showToast} />
+      ))}
     </SafeAreaView>
   );
 }

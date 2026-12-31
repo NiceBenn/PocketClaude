@@ -964,7 +964,7 @@ class Store extends EventEmitter {
 
   // ─── Session CRUD ────────────────────────────────────────
 
-  createSession({ name, workspaceId, workingDir = '', topic = '', command = 'claude', resumeSessionId = null, tags = [], initialPrompt = null, flags = [] }) { // gsd:provider-literal-allowed (v1.1 back-compat default; refactor deferred to Phase 15+)
+  createSession({ name, workspaceId, workingDir = '', topic = '', command = 'claude', resumeSessionId = null, tags = [], initialPrompt = null, flags = [], provider, model }) { // gsd:provider-literal-allowed (v1.1 back-compat default; refactor deferred to Phase 15+)
     if (!this._state.workspaces[workspaceId]) return null;
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
@@ -976,6 +976,8 @@ class Store extends EventEmitter {
       topic,
       command,
       resumeSessionId,
+      ...(provider && { provider }),
+      ...(model && { model }),
       status: 'stopped', // 'running' | 'stopped' | 'error' | 'idle'
       pid: null,
       tags: Array.isArray(tags) ? tags : [],

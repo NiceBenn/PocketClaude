@@ -40,7 +40,7 @@ function getDocsPath(workspaceId) {
  * @param {string} raw - Raw markdown content
  * @returns {{ notes: Array, goals: Array, tasks: Array, roadmap: Array, preamble: string }}
  */
-function parseDocs(raw) {
+function parseDocs(raw, positions) {
   const notes = [];
   const goals = [];
   const tasks = [];
@@ -51,7 +51,8 @@ function parseDocs(raw) {
   let currentSection = null; // 'notes' | 'goals' | 'tasks' | 'roadmap' | 'rules' | null
 
   const lines = raw.split('\n');
-  for (const line of lines) {
+  const sections = { notes, goals, tasks, roadmap, rules };
+  for (const [lineIndex, line] of lines.entries()) {
     const trimmed = line.trim();
 
     // Detect section headers
@@ -89,6 +90,7 @@ function parseDocs(raw) {
       continue;
     }
 
+    const before = sections[currentSection]?.length;
     if (currentSection === 'notes' && trimmed.startsWith('- ')) {
       const content = trimmed.substring(2);
       // Parse "timestamp | text" format
@@ -116,6 +118,9 @@ function parseDocs(raw) {
       }
     } else if (currentSection === 'rules' && trimmed.startsWith('- ')) {
       rules.push({ text: trimmed.substring(2) });
+    }
+    if (positions && currentSection && sections[currentSection].length !== before) {
+      (positions[currentSection] ||= []).push(lineIndex);
     }
     // Unknown lines in sections are silently skipped in parsed output
     // but preserved in the raw content
@@ -400,7 +405,27 @@ function deleteDocs(workspaceId) {
   }
 }
 
+// Change just the requested list item, preserving free-form Markdown around it.
+function editItem(workspaceId, section, index, changes) {
+  const raw = readDocs(workspaceId)?.raw;
+  if (!raw) return false;
+  const positions = {};
+  const item = parseDocs(raw, positions)[section]?.[index];
+  if (!item) return false;
+  const lines = raw.split('\n');
+  const line = positions[section][index];
+  const text = changes.text?.trim() || item.text;
+  let prefix = '';
+  if (section === 'notes' && item.timestamp) prefix = item.timestamp + ' | ';
+  if (section === 'goals' || section === 'tasks') prefix = (changes.done ?? item.done) ? '[x] ' : '[ ] ';
+  if (section === 'roadmap') prefix = '[' + (changes.status || item.status) + '] ';
+  lines[line] = '- ' + prefix + text + (lines[line].endsWith('\r') ? '\r' : '');
+  writeDocs(workspaceId, lines.join('\n'));
+  return true;
+}
+
 module.exports = {
+  editItem,
   ensureDocsDir,
   getDocsPath,
   parseDocs,

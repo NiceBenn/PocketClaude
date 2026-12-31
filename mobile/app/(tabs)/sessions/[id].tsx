@@ -634,6 +634,7 @@ export default function SessionDetailScreen() {
 
       {/* Session actions sheet */}
       <SessionActions
+        onDeleted={() => router.back()}
         session={session}
         visible={actionsVisible}
         onClose={() => setActionsVisible(false)}

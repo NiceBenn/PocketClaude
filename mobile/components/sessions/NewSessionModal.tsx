@@ -10,7 +10,7 @@
  * on success.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 
@@ -92,7 +92,7 @@ export function NewSessionModal({
   const { colors, spacing, radius } = theme;
 
   // Set default workspace when workspaces load and none selected
-  useMemo(() => {
+  useEffect(() => {
     if (!selectedWorkspaceId && workspaces.length > 0) {
       setSelectedWorkspaceId(defaultWorkspaceId || workspaces[0].id);
     }
@@ -112,20 +112,17 @@ export function NewSessionModal({
     []
   );
 
-  /**
-   * Browse for a directory on the server.
-   */
+  const [folders, setFolders] = useState<{ name: string; path: string }[]>([]);
   const handleBrowse = useCallback(async () => {
     if (!client) return;
     try {
-      const result = await client.browse(workingDir || '/');
-      // For now, show the first directory as a simple picker
-      // A full directory browser would be a separate component
-      if (result.directories.length > 0) {
-        setWorkingDir(result.directories[0]);
-      }
+      const { parent, currentPath, entries } = await client.browse(workingDir.trim());
+      setWorkingDir(currentPath);
+      setFolders(parent ? [{ name: '..', path: parent }, ...entries] : entries);
     } catch {
-      // Silently fail, user can type manually
+      setToastMessage('Unable to list folders');
+      setToastVariant('error');
+      setToastVisible(true);
     }
   }, [client, workingDir]);
 
@@ -152,7 +149,7 @@ export function NewSessionModal({
       {
         name: name.trim(),
         workspaceId: selectedWorkspaceId,
-        workingDir: workingDir.trim() || '.',
+        workingDir: workingDir.trim(),
         command: command.trim() || undefined,
         model: model.trim() || undefined,
         templateId: selectedTemplateId || undefined,
@@ -247,7 +244,7 @@ export function NewSessionModal({
             <View style={styles.dirInput}>
               <Input
                 value={workingDir}
-                onChangeText={setWorkingDir}
+                onChangeText={value => { setWorkingDir(value); setFolders([]); }}
                 placeholder="/path/to/project"
               />
             </View>
@@ -255,6 +252,14 @@ export function NewSessionModal({
               Browse
             </Button>
           </View>
+
+          {folders.length > 0 && (
+            <ScrollView horizontal contentContainerStyle={styles.chipRow}>
+              {folders.map(folder => (
+                <Chip key={folder.path} label={folder.name} onPress={() => { setWorkingDir(folder.path); setFolders([]); }} />
+              ))}
+            </ScrollView>
+          )}
 
           {/* Command */}
           <Text
