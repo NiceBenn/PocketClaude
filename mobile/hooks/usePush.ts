@@ -50,7 +50,7 @@ export function usePushNotifications(
   const setPushToken = useServerStore((s) => s.setPushToken);
 
   /** Ref to track the previous server ID for unregistration */
-  const prevServerIdRef = useRef<string | null>(null);
+  const previousClient = useRef<typeof client>(null);
 
   /** Ref to store foreground callback to avoid stale closures */
   const foregroundCbRef = useRef(onForegroundNotification);
@@ -82,13 +82,13 @@ export function usePushNotifications(
     async function registerToken() {
       // If server switched and we had a previous token, best-effort unregister
       if (
-        prevServerIdRef.current &&
-        prevServerIdRef.current !== activeServerId &&
+        previousClient.current &&
+        previousClient.current !== client &&
         pushToken
       ) {
         try {
           // Attempt unregister from old server (may fail if unreachable)
-          await client!.unregisterPush(pushToken);
+          await previousClient.current.unregisterPush(pushToken);
         } catch {
           // Best-effort; old server may be offline
         }
@@ -101,7 +101,7 @@ export function usePushNotifications(
       if (!token || cancelled) return;
 
       setPushToken(token);
-      prevServerIdRef.current = activeServerId;
+      previousClient.current = client;
 
       try {
         const platform = Platform.OS as 'ios' | 'android';

@@ -51,7 +51,7 @@ let mockFetch: jest.Mock;
 beforeEach(() => {
   mockFetch = jest.fn();
   global.fetch = mockFetch;
-  client = createAPIClient(BASE_URL, TOKEN);
+  client = createAPIClient(BASE_URL, TOKEN, 'test-server');
   (enqueueAction as jest.Mock).mockClear();
 });
 
@@ -376,5 +376,34 @@ describe('createAPIClient', () => {
 
     const [url] = mockFetch.mock.calls[0];
     expect(url).not.toContain('//api');
+  });
+});
+
+describe('Cross-platform contracts', () => {
+  it('reads docs from the server’s unwrapped JSON', async () => {
+    const docs = { notes: [{ text: 'example' }], goals: [], tasks: [], rules: [], roadmap: [] };
+    mockFetch.mockResolvedValueOnce(mockResponse(docs));
+    expect(await client.getWorkspaceDocs('w')).toEqual(docs);
+  });
+
+  it('does not report a rejected session action as successful', async () => {
+    mockFetch.mockResolvedValueOnce(mockResponse({ success: false, error: 'Not running' }));
+    await expect(client.startSession('id')).rejects.toThrow('Not running');
+  });
+
+  it('does not queue pairing, terminal actions or confirmed project deletion', async () => {
+    mockFetch.mockRejectedValue(new TypeError('Offline'));
+    await expect(client.pair('dummy', 'test', 'ios')).rejects.toThrow();
+    await expect(client.restartSession('id')).rejects.toThrow();
+    await expect(client.deleteWorkspace('id', 'confirm')).rejects.toThrow();
+    expect(enqueueAction).not.toHaveBeenCalled();
+  });
+
+  it('includes confirmation in a JSON DELETE', async () => {
+    mockFetch.mockResolvedValueOnce(mockResponse({ success: true }));
+    await client.deleteWorkspace('ws-1', 'confirm');
+    const options = mockFetch.mock.calls[0][1];
+    expect(options.headers['Content-Type']).toBe('application/json');
+    expect(JSON.parse(options.body)).toEqual({ confirmation: 'confirm' });
   });
 });

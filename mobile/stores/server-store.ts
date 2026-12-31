@@ -11,6 +11,7 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { useUIStore } from './ui-store';
 import { createSecureStorage } from './secure-storage-adapter';
 import type { ServerConnection, ConnectionStatus } from '../types/api';
 
@@ -106,6 +107,7 @@ export const useServerStore = create<ServerStoreState & ServerStoreActions>()(
        * @param data - Server data without id, pairedAt, or lastConnected
        */
       addServer: (data) => {
+        useUIStore.getState().setWorkspaceFilter(null);
         const now = new Date().toISOString();
         const server: ServerConnection = {
           ...data,
@@ -127,6 +129,7 @@ export const useServerStore = create<ServerStoreState & ServerStoreActions>()(
        * @param id - Server ID to remove
        */
       removeServer: (id) => {
+        if (get().activeServerId === id) useUIStore.getState().setWorkspaceFilter(null);
         set((state) => {
           const remaining = state.servers.filter((s) => s.id !== id);
           const wasActive = state.activeServerId === id;
@@ -152,6 +155,8 @@ export const useServerStore = create<ServerStoreState & ServerStoreActions>()(
        * @param id - Server ID to activate
        */
       switchServer: (id) => {
+        if (!get().servers.some(s => s.id === id)) return;
+        useUIStore.getState().setWorkspaceFilter(null);
         set({ activeServerId: id, connectionStatus: 'connecting' });
       },
 

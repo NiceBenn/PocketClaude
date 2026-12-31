@@ -28,6 +28,8 @@ const MAX_RETRIES = 3;
  * Stored as JSON in MMKV and replayed when connectivity returns.
  */
 export interface QueuedAction {
+  /** Persist the paired server ID, never its token. */
+  serverId: string;
   /** Unique identifier for this queued action */
   id: string;
   /** HTTP method (POST, PUT, DELETE, PATCH) */
@@ -93,82 +95,64 @@ export function enqueueAction(
   writeQueue(queue);
 }
 
-/**
- * Replay all queued actions against the server.
- * Iterates the queue in order; successful actions are removed,
- * failed actions have their retry count incremented. Actions that
- * exceed MAX_RETRIES are dropped to prevent infinite loops.
- *
- * @param baseUrl - Server base URL for making requests
- * @param token - Bearer auth token for the requests
- * @returns Counts of succeeded and failed replays
- */
-export async function replayQueue(
-  baseUrl: string,
-  token: string
-): Promise<{ succeeded: number; failed: number }> {
-  const queue = readQueue();
-  if (queue.length === 0) return { succeeded: 0, failed: 0 };
+type Target = { id: string; url: string };
+const inFlight = new Set<string>();
 
+function matches(action: QueuedAction, server: Target): boolean {
+  const base = server.url.replace(/\/+$/, '');
+  return action.serverId === server.id && action.url.startsWith(base + '/api/');
+}
+
+export async function replayQueue(
+  server: Target & { token: string },
+  isCurrent: () => boolean = () => true
+): Promise<{ succeeded: number; failed: number }> {
   let succeeded = 0;
   let failed = 0;
-  const remaining: QueuedAction[] = [];
-
-  for (const action of queue) {
-    try {
-      const headers: Record<string, string> = {
-        Authorization: `Bearer ${token}`,
-      };
-
-      const fetchOptions: RequestInit = {
-        method: action.method,
-        headers,
-      };
-
-      // Attach JSON body for mutation methods
-      if (action.body !== undefined) {
-        headers['Content-Type'] = 'application/json';
-        fetchOptions.body = JSON.stringify(action.body);
+  if (!server.token || inFlight.has(server.id)) return { succeeded, failed };
+  inFlight.add(server.id);
+  try {
+    const pending = readQueue().filter(action => matches(action, server));
+    for (const action of pending) {
+      if (!isCurrent()) break;
+      const headers: Record<string, string> = { Authorization: 'Bearer ' + server.token };
+      if (action.body !== undefined) headers['Content-Type'] = 'application/json';
+      let ok = false;
+      try {
+        const response = await fetch(action.url, {
+          method: action.method,
+          headers,
+          body: JSON.stringify(action.body),
+        });
+        ok = response.ok;
+      } catch {
+        // Retain interrupted actions for the next connection.
+        failed++;
+        break;
       }
-
-      const response = await fetch(action.url, fetchOptions);
-
-      if (response.ok) {
+      // Merge into the latest persisted queue, including actions added during fetch.
+      const queue = readQueue();
+      const index = queue.findIndex(entry => entry.id === action.id && matches(entry, server));
+      if (index < 0) continue;
+      if (ok) {
+        queue.splice(index, 1);
         succeeded++;
       } else {
-        // HTTP error (4xx/5xx); increment retries
-        action.retries++;
-        if (action.retries < MAX_RETRIES) {
-          remaining.push(action);
-        }
         failed++;
+        if (++queue[index].retries >= MAX_RETRIES) queue.splice(index, 1);
       }
-    } catch {
-      // Network error; increment retries
-      action.retries++;
-      if (action.retries < MAX_RETRIES) {
-        remaining.push(action);
-      }
-      failed++;
+      writeQueue(queue);
     }
+  } finally {
+    inFlight.delete(server.id);
   }
-
-  writeQueue(remaining);
   return { succeeded, failed };
 }
 
-/**
- * Get the number of actions currently in the offline queue.
- * @returns Queue length
- */
-export function getQueueLength(): number {
-  return readQueue().length;
+export function getQueueLength(server: Target): number {
+  return readQueue().filter(action => matches(action, server)).length;
 }
 
-/**
- * Remove all actions from the offline queue.
- * Used for manual queue clearing (e.g. from settings).
- */
-export function clearQueue(): void {
-  writeQueue([]);
+export function clearQueue(server: Target): void {
+  writeQueue(readQueue().filter(action => !matches(action, server)));
 }

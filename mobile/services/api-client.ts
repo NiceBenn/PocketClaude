@@ -61,7 +61,7 @@ export class PocketClaudeAPIClient {
    * @param baseUrl - Server URL (e.g. "http://192.168.1.50:3456")
    * @param token - Bearer auth token from login or pairing
    */
-  constructor(baseUrl: string, token: string) {
+  constructor(baseUrl: string, token: string, private readonly serverId?: string) {
     // Strip trailing slash for consistent URL building
     this.baseUrl = baseUrl.replace(/\/+$/, '');
     this.token = token;
@@ -94,7 +94,7 @@ export class PocketClaudeAPIClient {
     }
 
     // Add JSON content type for request bodies
-    if (['POST', 'PUT', 'PATCH'].includes(method) && options.body) {
+    if (options.body) {
       headers['Content-Type'] = 'application/json';
     }
 
@@ -112,9 +112,14 @@ export class PocketClaudeAPIClient {
       // Network-level failure (no connectivity, DNS failure, abort).
       // Queue mutation requests for later replay; rethrow for GETs
       // since TanStack Query serves those from cache.
-      if (isMutation) {
+      // Never defer credentials, terminal control or confirmed project deletion.
+      const immediate = /^\/api\/(?:auth|push|resources)\//.test(path)
+        || /^\/api\/sessions\/[^/]+\/(?:start|restart|stop)$/.test(path)
+        || /^\/api\/worktree-tasks\/[^/]+\/(?:merge|push|pr|reject)$/.test(path)
+        || (method === 'DELETE' && /^\/api\/workspaces\/[^/]+$/.test(path));
+      if (isMutation && !immediate && this.serverId && this.token && !options.signal?.aborted) {
         const body = options.body ? JSON.parse(options.body as string) : undefined;
-        enqueueAction({ method, url, body });
+        enqueueAction({ serverId: this.serverId, method, url, body });
         return { queued: true } as T;
       }
       throw err;
@@ -129,7 +134,11 @@ export class PocketClaudeAPIClient {
       );
     }
 
-    return response.json() as Promise<T>;
+    const result = await response.json();
+    if (result?.success === false && /^\/api\/sessions\/[^/]+\/(?:start|restart|stop)$/.test(path)) {
+      throw new APIError(result.error || 'Session action failed', response.status, JSON.stringify(result));
+    }
+    return result as T;
   }
 
   /**
@@ -873,6 +882,6 @@ export class PocketClaudeAPIClient {
  * @param token - Bearer auth token
  * @returns A configured PocketClaudeAPIClient
  */
-export function createAPIClient(baseUrl: string, token: string): PocketClaudeAPIClient {
-  return new PocketClaudeAPIClient(baseUrl, token);
+export function createAPIClient(baseUrl: string, token: string, serverId?: string): PocketClaudeAPIClient {
+  return new PocketClaudeAPIClient(baseUrl, token, serverId);
 }

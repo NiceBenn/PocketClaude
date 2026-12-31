@@ -13,7 +13,7 @@
  *    such as session/:id, tasks, and costs without manual path mapping.
  */
 
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -31,21 +31,6 @@ import { BiometricGate } from '@/components/BiometricGate';
 import { usePushNotifications } from '@/hooks/usePush';
 import { useToastStore } from '@/hooks/useToast';
 import { Toast } from '@/components/ui/Toast';
-
-/**
- * Singleton QueryClient for TanStack Query.
- * Created at module scope so it persists across re-renders but not across
- * full app restarts. Default staleTime of 5s prevents excessive refetching
- * while SSE events handle cache invalidation for real-time updates.
- */
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 5000,
-      retry: 2,
-    },
-  },
-});
 
 export {
   /** Catch any errors thrown by the Layout component */
@@ -107,6 +92,12 @@ function RootLayoutNav() {
   const biometricEnabled = useAuthStore((s) => s.biometricEnabled);
   const isLocked = useAuthStore((s) => s.isLocked);
   const activeServer = useServerStore((s) => s.getActiveServer());
+  const serverId = activeServer?.id;
+  // A new provider tree also resets observers and their keepPreviousData state.
+  const queryClient = useMemo(() => new QueryClient({
+    defaultOptions: { queries: { staleTime: 5000, retry: 2 } },
+  }), [serverId]);
+  useEffect(() => () => queryClient.clear(), [queryClient]);
 
   // Global toast state
   const toastVisible = useToastStore((s) => s.visible);
@@ -133,7 +124,7 @@ function RootLayoutNav() {
   // If no server is paired, redirect to onboarding
   if (!activeServer) {
     return (
-      <QueryClientProvider client={queryClient}>
+      <QueryClientProvider key={serverId} client={queryClient}>
         <ThemeProvider>
           <StatusBar style={theme.isDark ? 'light' : 'dark'} />
           <Stack
@@ -156,7 +147,7 @@ function RootLayoutNav() {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider key={serverId} client={queryClient}>
       <ThemeProvider>
         <StatusBar style={theme.isDark ? 'light' : 'dark'} />
         <Stack

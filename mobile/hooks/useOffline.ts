@@ -10,7 +10,8 @@
  * but extends it with client-side network awareness.
  */
 
-import { useEffect, useRef, useCallback, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNetInfo } from '@react-native-community/netinfo';
 
 import { useServerStore } from '@/stores/server-store';
@@ -44,78 +45,34 @@ export function useOffline(): UseOfflineResult {
   const netInfo = useNetInfo();
   const connectionStatus = useServerStore((s) => s.connectionStatus);
   const setConnectionStatus = useServerStore((s) => s.setConnectionStatus);
-  const getActiveServer = useServerStore((s) => s.getActiveServer);
-
-  const [queueLength, setQueueLength] = useState(() => getQueueLength());
-  const wasOfflineRef = useRef(false);
-  const isReplayingRef = useRef(false);
-
-  // Determine offline state: no network OR server disconnected
+  const server = useServerStore(s => s.getActiveServer());
+  const queryClient = useQueryClient();
+  const [queueLength, setQueueLength] = useState(0);
   const isNetworkDown = netInfo.isConnected === false;
   const isOffline = isNetworkDown || connectionStatus === 'disconnected';
 
-  // Track offline transitions
   useEffect(() => {
-    if (isNetworkDown) {
-      wasOfflineRef.current = true;
-      // Only override to disconnected if currently connected,
-      // so we do not fight the health polling or connecting state
-      if (connectionStatus === 'connected') {
-        setConnectionStatus('disconnected');
+    if (isNetworkDown && connectionStatus === 'connected') setConnectionStatus('disconnected');
+    if (!server?.token) return;
+    setQueueLength(getQueueLength(server));
+    if (netInfo.isConnected !== true || connectionStatus !== 'connected') return;
+
+    let cancelled = false;
+    const current = () => {
+      const active = useServerStore.getState().getActiveServer();
+      return !cancelled && active?.id === server.id && active.token === server.token;
+    };
+    replayQueue(server, current).then(({ succeeded, failed }) => {
+      if (!current()) return;
+      setQueueLength(getQueueLength(server));
+      if (succeeded) {
+        queryClient.invalidateQueries();
+        showToast(succeeded === 1 ? '1 queued action synced' : String(succeeded) + ' queued actions synced', 'success');
       }
-    }
-  }, [isNetworkDown, connectionStatus, setConnectionStatus]);
-
-  /**
-   * Attempt to replay the offline queue when connectivity is restored.
-   * Guards against concurrent replay calls with a ref flag.
-   */
-  const tryReplay = useCallback(async () => {
-    if (isReplayingRef.current) return;
-
-    const server = getActiveServer();
-    if (!server || !server.token) return;
-
-    const pending = getQueueLength();
-    if (pending === 0) return;
-
-    isReplayingRef.current = true;
-    try {
-      const result = await replayQueue(server.url, server.token);
-      const newLength = getQueueLength();
-      setQueueLength(newLength);
-
-      if (result.succeeded > 0) {
-        const msg =
-          result.succeeded === 1
-            ? '1 queued action synced'
-            : `${result.succeeded} queued actions synced`;
-        showToast(msg, 'success');
-      }
-      if (result.failed > 0 && result.succeeded === 0) {
-        showToast(`${result.failed} queued actions failed to sync`, 'warning');
-      }
-    } finally {
-      isReplayingRef.current = false;
-    }
-  }, [getActiveServer]);
-
-  // Replay queue when transitioning from offline to connected
-  useEffect(() => {
-    if (
-      wasOfflineRef.current &&
-      netInfo.isConnected === true &&
-      connectionStatus === 'connected'
-    ) {
-      wasOfflineRef.current = false;
-      tryReplay();
-    }
-  }, [netInfo.isConnected, connectionStatus, tryReplay]);
-
-  // Periodically refresh queue length for UI display
-  useEffect(() => {
-    setQueueLength(getQueueLength());
-  }, [isOffline]);
+      if (failed) showToast(String(failed) + ' queued actions failed to sync', 'warning');
+    });
+    return () => { cancelled = true; };
+  }, [server, netInfo.isConnected, isNetworkDown, connectionStatus, setConnectionStatus, queryClient]);
 
   return { isOffline, queueLength };
 }

@@ -60,6 +60,7 @@ export function useConnectionHealth(): void {
     try {
       const client = createAPIClient(server.url, server.token);
       const result = await client.checkAuth();
+      if (getActiveServer()?.id !== server.id || getActiveServer()?.token !== server.token) return;
 
       if (result.authenticated) {
         setConnectionStatus('connected');
@@ -68,6 +69,7 @@ export function useConnectionHealth(): void {
         setConnectionStatus('token-expired');
       }
     } catch {
+      if (getActiveServer()?.id !== server.id || getActiveServer()?.token !== server.token) return;
       setConnectionStatus('disconnected');
       // Exponential backoff: double interval up to MAX
       backoffRef.current = Math.min(backoffRef.current * 2, MAX_INTERVAL);
@@ -79,11 +81,13 @@ export function useConnectionHealth(): void {
    * Returns the timeout handle for cleanup.
    */
   const scheduleNext = useCallback(() => {
+    if (!activeServerId || getActiveServer()?.id !== activeServerId) return;
+    if (intervalRef.current) clearTimeout(intervalRef.current);
     intervalRef.current = setTimeout(async () => {
       await checkHealth();
       scheduleNext();
     }, backoffRef.current);
-  }, [checkHealth]);
+  }, [checkHealth, activeServerId, getActiveServer]);
 
   // Main polling effect: starts when activeServerId changes
   useEffect(() => {

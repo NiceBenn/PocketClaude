@@ -33,6 +33,6 @@ export function useAPIClient(): PocketClaudeAPIClient | null {
 
   return useMemo(() => {
     if (!server || !server.token) return null;
-    return createAPIClient(server.url, server.token);
-  }, [server?.url, server?.token]);
+    return createAPIClient(server.url, server.token, server.id);
+  }, [server?.id, server?.url, server?.token]);
 }
